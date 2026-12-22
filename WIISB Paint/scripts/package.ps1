@@ -20,6 +20,11 @@ foreach ($f in 'README.md','docs\FORMAT.md','docs\M10K_CHECKLIST.md') {
   $p = Join-Path $root $f
   if (Test-Path $p) { Copy-Item $p $out }
 }
+# The version travels in the package and beside it: WIISB Launcher compares the two to offer an update.
+$version = [regex]::Match((Get-Content (Join-Path $root 'src\ui\AppInfo.h') -Raw), 'WP_APP_VERSION "([^"]+)"').Groups[1].Value
+if (-not $version) { throw 'No version found in AppInfo.h' }
+[IO.File]::WriteAllText((Join-Path $out 'version.txt'), $version)
+[IO.File]::WriteAllText((Join-Path $root 'dist\WIISBPaint-version.txt'), $version)
 $zip = Join-Path $root 'dist\WIISBPaint-portable.zip'
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path "$out\*" -DestinationPath $zip

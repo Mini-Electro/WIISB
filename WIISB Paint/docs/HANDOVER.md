@@ -1,4 +1,4 @@
-# WIISB Paint: handover (version 0.2.0)
+# WIISB Paint: handover (version 0.3.0)
 
 ## What you have
 
@@ -52,6 +52,16 @@ Playback pre-renders each frame when the total is under about 700 MB, otherwise 
 Decisions you may want to change: each frame owns its layers (not a shared layer set); the Paper layer is marked "carry" so new frames keep it;
 the frame rate, loop and onion skin are saved with the project but are not undo steps; GIF cannot exceed 50 fps (2 hundredths of a second per frame).
 "Make new projects while saving" was read as: *File > Save and new project* (Ctrl+Alt+S) plus a project name and animation option in the New Project dialog.
+
+## Added in 0.3.0: reference pictures, tablet on/off
+
+* `src/ui/ReferencePanel.*`: gallery panel on the side opposite the other panels, plus "Show behind the drawing". `CanvasView::drawReference` draws it
+  under the artwork, or multiplies it in when the bottom layer is opaque (white paper would hide it). View only: never in the project file or an export.
+  Paths are kept in the settings, not the project, so a project sent to someone else has no reference picture.
+* First start asks whether a pen tablet is used. `TabletConfig::setUsesTablet` switches between mouse-only and the earlier pen setting; it is also in
+  the Settings menu and the tablet window. People updating from an earlier version are asked once too.
+* `--ref-test <dir>` runs 26 checks. Each scripted mode now has its own test settings folder, so the modes can run side by side.
+  Still no physical tablet: that the switch turns a real pen off and on again is untested.
 
 ## Start menu (added after 0.2.0's animation work)
 

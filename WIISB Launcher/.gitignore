@@ -4,3 +4,4 @@ src-tauri/target
 src-tauri/gen/schemas
 *.log
 src-tauri/apps/*.exe
+src-tauri/apps/*-version.txt

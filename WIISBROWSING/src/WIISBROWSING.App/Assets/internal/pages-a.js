@@ -99,7 +99,7 @@ function welcome(ctx) {
       box.append(el('h2', { text: 'Pick a look' }), el('div', { class: 'theme-grid' }, list.themes.filter((t) => t.builtIn).map((t) => themeCard(t, list.current === t.id || choices.theme === t.id, async () => { choices.theme = t.id; await guard(() => api('theme.select', { id: t.id })); render(box, close); }))),
         el('div', { class: 'actions' }, skip, el('button', { class: 'btn accent', text: 'Next', onclick: next })));
     } else if (step === 2) {
-      const opts = [['horizontal', 'Tabs on top', 'The default: the layout most browsers use.'], ['vertical-left', 'Vertical tabs (left)', 'Tabs run down the side, grouped in clusters.'], ['compact', 'Compact rail', 'Just icons — the most room for pages.']];
+      const opts = [['vertical-left', 'Vertical tabs (left)', 'The default: tabs run down the side, grouped in clusters, with the workspace sidebar.'], ['horizontal', 'Tabs on top', 'The layout most browsers use.'], ['compact', 'Compact rail', 'Just icons — the most room for pages.']];
       box.append(el('h2', { text: 'How should tabs look?' }), el('div', { class: 'list' }, opts.map(([v, n, d]) => el('button', { class: 'btn', style: { textAlign: 'left', margin: '4px 0', borderColor: choices.layout === v ? 'var(--accent-primary)' : '' }, onclick: async () => { choices.layout = v; await guard(() => api('settings.set', { key: 'tabs.layout', value: v })); render(box, close); } }, el('b', { text: n }), el('div', { class: 'muted small', text: d })))),
         el('div', { class: 'actions' }, skip, el('button', { class: 'btn accent', text: 'Next', onclick: next })));
     } else if (step === 3) {

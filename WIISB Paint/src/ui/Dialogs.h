@@ -84,6 +84,8 @@ protected:
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
     void wheelEvent(QWheelEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
 private:
@@ -92,6 +94,7 @@ private:
     QPointF m_centre;
     double m_zoom = 1.0;
     bool m_fitted = false;
+    bool m_touched = false;     // zoomed or moved by hand: keep that view when the size changes
     bool m_panning = false;
     QPointF m_last;
     bool m_eyedrop = false;

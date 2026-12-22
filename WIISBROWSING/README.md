@@ -1,7 +1,7 @@
 # WIISBROWSING
 
 A real Windows web browser: a native WPF application on the Chromium engine (Microsoft Edge WebView2), with its own search
-page (WIISB Search), tabs on top or down the side, workspaces, tab clusters, a command bar, sleeping tabs, ad blocking,
+page (WIISB Search), tabs down the side or on top, workspaces, tab clusters, a command bar, sleeping tabs, ad blocking,
 import from other browsers, private windows and profiles.
 
 > Your internet. Reimagined.
@@ -39,8 +39,8 @@ install. The solution is `WIISBROWSING.sln`.
 ## What it has
 
 * **Real browsing** — HTML5/CSS/JS, HTTPS, cookies, IndexedDB, WebSockets, WebAssembly, video/audio, uploads, DevTools (F12).
-* **Tabs on top (default)** or down the side — resizable panel, compact rail, left/right, or hidden with keyboard
-  navigation. Switching layouts never reloads a page. The app sidebar is off by default (menu → *Show app sidebar*).
+* **Tabs down the side (default)**, next to a sidebar with your workspaces and web apps — resizable panel, compact rail, left/right,
+  on top, or hidden with keyboard navigation. Switching layouts never reloads a page (Settings → Tabs; menu → *Hide app sidebar*).
 * **Workspaces** (General, Gaming, Development, Study, Entertainment — all editable) and **WIISB Clusters** (manual groups,
   colours, emoji, collapse; local rule-based suggestions, never sent anywhere). Pinned tabs, tab markers, duplicate finder,
   recently-closed tabs, hover preview cards, tab search across windows (Ctrl+Shift+A).

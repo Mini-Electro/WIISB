@@ -13,8 +13,9 @@ No account, no ads, no subscription, no cloud. It is one `.exe` (plus the Qt DLL
 Portable build (no install): run `dist\WIISBPaint-portable\WIISBPaint.exe` (create it with the package step below).
 A development build is at `build\Release\bin\WIISBPaint.exe`.
 
-On first start a short *Tablet* dialog opens at the scratch pad so you can check pen pressure. You can skip it; it is always
-available under **Settings > Tablet...**.
+On first start the app asks **Do you draw with a pen tablet?** Answer *No, I use a mouse* and pen input is switched off; answer
+*Yes, set it up* and the tablet window opens at the scratch pad so you can check pen pressure. Change it at any time with
+**Settings > Use a pen tablet**, or in **Settings > Tablet setup...**.
 
 ## Build, test, package (PowerShell)
 
@@ -45,6 +46,7 @@ Command-line options of `WIISBPaint.exe` (mostly for verification):
 | `file.wpaint` or an image | open it (images are imported as a new document; the original is never overwritten) |
 | `--selftest <dir>` | runs the scripted "black cat in a yellow raincoat" sticker session with **simulated** pen input; writes screenshots, a `.wpaint`, a PNG and `selftest_report.txt` |
 | `--ink-test <dir>` | tries to inject a **synthetic** Windows Ink pen and check the WM_POINTER path (see status below) |
+| `--ref-test <dir>` | checks reference pictures and the tablet on/off choice |
 | `--perf <dir>` | stroke-latency measurement on a 3000 x 3000, 10-layer document; prints hardware and timings |
 | `--dialog-shots <dir>` | renders every dialog and the radial palette to PNGs |
 | `--screenshot <png> --size WxH` | start-up screenshot at a given window size |
@@ -61,12 +63,18 @@ Command-line options of `WIISBPaint.exe` (mostly for verification):
 
 Layout: menus and document tabs on top, a context strip for the current tool, a slim tool strip on the left (with draggable
 **Size** and **Opacity** sliders), colour wheel / brushes / layers on the right, status bar below. **Tab** toggles canvas-only mode.
-Workspaces (Sketch, Colour, Minimal), *Light theme* and *Interface size* are under *View*. The left-handed workspace switch is in *Settings > Tablet > Device*. Tap-to-toggle alternatives for Space and Q (for key layouts that cannot hold a key) are in the *Settings* menu.
+Workspaces (Sketch, Colour, Minimal), *Light theme* and *Interface size* are under *View*. The left-handed workspace switch is in *Settings > Tablet setup > Device*. Tap-to-toggle alternatives for Space and Q (for key layouts that cannot hold a key) are in the *Settings* menu.
 
 **Start menu.** Opens when the app starts with nothing to restore or open, when you close the last tab, and from *File > Start menu*. From it:
 new picture, new animation, open, "just draw", five quick sizes and your recent projects with thumbnails. It animates in and lifts away when you
 pick something. `Esc` closes it, arrows/`Tab` + `Enter` drive it from the keyboard, and the tick box at the bottom turns it off at start-up.
 If Windows *Animation effects* is off, it appears without movement. The pen cannot draw on the canvas underneath while it is up.
+
+**Reference pictures.** *File > Add reference pictures...* or *View > Reference* opens a panel beside the canvas. Add several pictures (button,
+paste, or drop files on the panel), click one to look at it, drag and wheel to move and zoom, `Alt`+click to pick a colour from it, or *Pop out* for a
+floating window. Tick **Show behind the drawing** to put the picture in the background of the canvas for tracing, with a *Strength* slider. It shows on
+transparent canvases and on white paper. It is only a guide: it is never saved into the picture or exported. The panel remembers your pictures, and
+each saved project remembers its background picture, by file location (moved or deleted files are left out).
 
 Core keys (all rebindable in *Settings > Keyboard shortcuts*; typing in a text box never triggers them):
 
@@ -109,7 +117,7 @@ PNG (transparent) and JPEG export never change the project. Unsaved work is snap
 
 ## Tablet setup (GAOMON M10K 2018)
 
-Open **Settings > Tablet...**. It shows the profile you chose separately from what the app actually observed
+Open **Settings > Tablet setup...**. It shows the profile you chose separately from what the app actually observed
 ("Waiting for pen input" until a pen is seen), a scratch pad with live pressure, Soft/Linear/Firm/Custom curves
 (starts Linear), "Try My Stroke" replay, a no-pressure checklist, Monitor/Screen Ratio help with circle and corner tests,
 a left-handed mode, the suggested express-key layout, the `WIISBPaint.exe` path with a **Copy path** button, and touch-ring teaching.
@@ -125,6 +133,7 @@ The app never edits driver files and needs no vendor SDK. Program the keys in th
 | Animation workflow, 89 checks: new animated project, drawing 6 frames with a simulated pen, N / Shift+N / , / . / P keys, frame rate box (12, 6, 120 limit), timed playback at 10 fps, pen-touch stops playback, onion skin, delete/duplicate/drag-reorder with undo, save/close/reopen, Save and new project, GIF decoded by Qt and PNG sequence, still to animation and back | `WIISBPaint.exe --anim-test <dir>`, **simulated** pen, real widgets | pass |
 | Animation core: timeline operations, undo across frames, v2 file round trip, corrupt/truncated v2 files, exact GIF delays and LZW (decoded by Qt's GIF reader), transparency, PNG sequence | `wiisb_tests.exe`, 13 `anim_*`/`gif_*` tests | pass |
 | Start menu, 42 checks: intro, hover and exit animation, frame timing at 1366x768 and full screen, pen and shortcut blocking, every card, recent projects, the start-up switch, small window, light theme, animations off | `WIISBPaint.exe --start-test <dir>`, simulated pen/mouse/keys | pass |
+| Reference pictures and the tablet question/switch, 26 checks: gallery, background on a transparent canvas and on white paper, not in the exported PNG, remembered per project, first-start answers, Settings switch | `WIISBPaint.exe --ref-test <dir>`, simulated | pass |
 | Whole sticker workflow, 46 checks | `WIISBPaint.exe --selftest` on the real Windows platform, **simulated** pen events and synthetic key/wheel/mouse events | pass |
 | UI at 1366x768 and 1920x1080, dark and light | screenshots reviewed by eye | fits, readable |
 | Performance (3000x3000, 10 layers, 30 px ink) | `--perf` | see docs/HANDOVER.md |

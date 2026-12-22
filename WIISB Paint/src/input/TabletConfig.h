@@ -33,6 +33,14 @@ struct TabletConfig {
     bool showPressure = false;         // status bar readout
     bool leftHanded = false;           // mirrored workspace + reversed key guide
     bool firstRunDone = false;
+    bool askedUse = false;             // the "do you use a tablet?" question has been answered
+    ApiPref penApi = ApiPref::Auto;    // what to go back to when the tablet is switched on again
+    bool usesTablet() const { return api != ApiPref::MouseOnly; }
+    void setUsesTablet(bool on) {
+        if (on == usesTablet()) return;
+        if (on) api = penApi == ApiPref::MouseOnly ? ApiPref::Auto : penApi;
+        else { penApi = api; api = ApiPref::MouseOnly; }
+    }
     Curve effectiveCurve() const {
         switch (preset) {
         case CurvePreset::Soft: return Curve::soft();

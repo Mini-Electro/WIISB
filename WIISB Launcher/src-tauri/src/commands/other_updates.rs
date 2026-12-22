@@ -6,14 +6,16 @@
 //! is never run. The release repository is the one compiled into this launcher (`WIISB_UPDATE_REPO`); a build without
 //! it, such as a development build, can't look for updates.
 
+use std::collections::BTreeMap;
 use std::io::Write;
+use std::path::Path;
 use std::time::Duration;
 
 use base64::Engine as _;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use super::others::{def, describe, installed_version, resource_dir, run_installer, running_exes, saved_paths, Def, InstallGuard, OtherApp};
+use super::others::{def, describe, install_other_app, installed_version, portable_update, resource_dir, run_installer, running_exes, saved_paths, Def, InstallGuard, OtherApp};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
@@ -146,11 +148,12 @@ pub struct OtherUpdate {
     message: Option<String>,
 }
 
-fn check_one(d: &'static Def, repo: Option<&str>) -> OtherUpdate {
+fn check_one(d: &'static Def, repo: Option<&str>, saved: &BTreeMap<String, String>, resources: Option<&Path>) -> OtherUpdate {
     let installed = installed_version(d);
     let mut out = OtherUpdate { id: d.id, installed_version: installed.clone(), latest_version: None, update_available: false, notes: None, message: None };
     if d.portable {
-        return out; // no published releases to compare with, and nothing to report as a failure
+        (out.installed_version, out.latest_version, out.update_available) = portable_update(d, saved, resources);
+        return out; // the new version is already inside the launcher: no GitHub, and nothing to report as a failure
     }
     let Some(repo) = repo else {
         out.message = Some("This copy of the launcher has no update source built in.".into());
@@ -169,19 +172,20 @@ fn check_one(d: &'static Def, repo: Option<&str>) -> OtherUpdate {
 
 /// Looks at GitHub for newer versions of the installed WIISB apps.
 #[tauri::command]
-pub async fn check_other_updates() -> Vec<OtherUpdate> {
-    tauri::async_runtime::spawn_blocking(|| {
+pub async fn check_other_updates(app: AppHandle, state: State<'_, AppState>) -> AppResult<Vec<OtherUpdate>> {
+    let (saved, resources) = (saved_paths(&state.data_dir), resource_dir(&app));
+    Ok(tauri::async_runtime::spawn_blocking(move || {
         let repo = repo();
-        super::others::APPS.iter().map(|d| check_one(d, repo.as_deref())).collect()
+        super::others::APPS.iter().map(|d| check_one(d, repo.as_deref(), &saved, resources.as_deref())).collect()
     })
     .await
-    .unwrap_or_default()
+    .unwrap_or_default())
 }
 
 /// Test hook: (message, update_available) for one app without any network access.
 #[cfg(test)]
 pub fn check_for_test(id: &str) -> (Option<String>, bool) {
-    let o = check_one(def(id).unwrap(), None);
+    let o = check_one(def(id).unwrap(), None, &BTreeMap::new(), None);
     (o.message, o.update_available)
 }
 
@@ -195,7 +199,7 @@ pub async fn update_other_app(app: AppHandle, state: State<'_, AppState>, id: St
     let d = def(&id)?;
     let name = d.name;
     if d.portable {
-        return Err(AppError::Invalid(format!("{name} has no online updates yet. Close it and use “Install on this PC” to refresh it from the copy inside the launcher.")));
+        return install_other_app(app, state, id).await; // unpacks the newer copy inside the launcher over the installed one
     }
     let repo = repo().ok_or_else(|| AppError::Invalid("This copy of the launcher has no update source built in.".into()))?;
     if running_exes().iter().any(|n| n.eq_ignore_ascii_case(d.exe)) {

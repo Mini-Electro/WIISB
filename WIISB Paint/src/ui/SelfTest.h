@@ -19,4 +19,6 @@ int runAnimTest(MainWindow& win, const QString& outDir);
 int runStartTest(MainWindow& win, const QString& outDir);
 // Windows Ink (WM_POINTER) decoding test using a synthetic pen device. Not a physical-tablet test.
 int runInkInjectTest(MainWindow& win, const QString& outDir);
+// Reference pictures (gallery, behind the drawing, never exported) and the tablet on/off choice.
+int runReferenceTest(MainWindow& win, const QString& outDir);
 }

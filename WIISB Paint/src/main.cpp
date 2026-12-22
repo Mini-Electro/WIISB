@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
     QCommandLineOption dshots("dialog-shots", "Render every dialog and the radial palette to PNGs in <dir> and exit.", "dir");
     QCommandLineOption animtest("anim-test", "Run the scripted animation session (simulated pen) and save results to <dir>.", "dir");
     QCommandLineOption starttest("start-test", "Run the scripted start-menu session and save results to <dir>.", "dir");
+    QCommandLineOption reftest("ref-test", "Check reference pictures and the tablet on/off choice, save results to <dir>, and exit.", "dir");
     QCommandLineOption perf("perf", "Measure stroke latency on a 3000x3000, 10-layer document; report goes to <dir>.", "dir");
     QCommandLineOption shot("screenshot", "Save a screenshot of the main window after start-up and exit.", "png");
     QCommandLineOption size("size", "Window size for --screenshot / --selftest, e.g. 1366x768.", "WxH", "1500x900");
@@ -39,6 +40,7 @@ int main(int argc, char** argv) {
     cli.addOption(perf);
     cli.addOption(animtest);
     cli.addOption(starttest);
+    cli.addOption(reftest);
     cli.addOption(dshots);
     cli.addOption(size);
     cli.addOption(noRecover);
@@ -49,8 +51,13 @@ int main(int argc, char** argv) {
 
     // Scripted runs use their own settings folder, so they never touch your settings, recent files or recovery snapshots.
     const bool scripted = cli.isSet(selftest) || cli.isSet(shot) || cli.isSet(inktest) || cli.isSet(dshots) || cli.isSet(perf) ||
-                          cli.isSet(animtest) || cli.isSet(starttest);
-    if (scripted) QStandardPaths::setTestModeEnabled(true);
+                          cli.isSet(animtest) || cli.isSet(starttest) || cli.isSet(reftest);
+    if (scripted) {
+        QStandardPaths::setTestModeEnabled(true);
+        // One folder per kind of run, so different runs can go side by side without sharing settings.
+        for (const QCommandLineOption* o : {&selftest, &shot, &inktest, &dshots, &perf, &animtest, &starttest, &reftest})
+            if (cli.isSet(*o)) { QApplication::setApplicationName(QString(WP_APP_NAME) + " " + o->names().first()); break; }
+    }
 
     wp::AppState::I().load();
     // The one input router and the Windows Ink (WM_POINTER) filter. Both exist before any widget so every canvas can register.
@@ -72,6 +79,7 @@ int main(int argc, char** argv) {
         if (cli.isSet(selftest)) return wp::runSelfTest(win, cli.value(selftest));
         if (cli.isSet(animtest)) return wp::runAnimTest(win, cli.value(animtest));
         if (cli.isSet(starttest)) return wp::runStartTest(win, cli.value(starttest));
+        if (cli.isSet(reftest)) return wp::runReferenceTest(win, cli.value(reftest));
         if (cli.isSet(perf)) return wp::runPerf(win, cli.value(perf));
         if (cli.isSet(dshots)) return wp::runDialogShots(win, cli.value(dshots));
         if (cli.isSet(inktest)) return wp::runInkInjectTest(win, cli.value(inktest));
@@ -92,9 +100,8 @@ int main(int argc, char** argv) {
         win.showStartScreen();
     } else {
         win.openFirstDocumentIfNone();
-        // First run: offer the pen check once. It is skippable and never blocks drawing.
-        if (!wp::AppState::I().tablet.firstRunDone) QTimer::singleShot(400, &win, [&win] { win.showTabletSettings(1); });
     }
+    QTimer::singleShot(400, &win, [&win] { win.askAboutTablet(); });     // does nothing once it has been answered
     const int rc = app.exec();
     wp::AppState::I().save();
     return rc;

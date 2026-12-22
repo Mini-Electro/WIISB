@@ -27,7 +27,7 @@ the self-test only indirectly or not at all, so *not* proven. **Partial**: works
 | Feature | Status | Notes |
 |---|---|---|
 | Workspace sidebar + web-app shortcuts + side panels | Verified (layout) / Built (panels) | shortcuts use each site's own favicon; no partnerships implied |
-| Tabs on top (default), vertical tabs, compact rail, right side, hidden | Verified (layout changes keep pages loaded) | |
+| Vertical tabs with the app sidebar (default), tabs on top, compact rail, right side, hidden | Verified (layout changes keep pages loaded) | |
 | Resizable tab panel | Built | |
 | WIISB Clusters (manual + local suggestions) | Verified (logic) / Built (menus) | |
 | Workspaces create/edit/delete (asks what to do with tabs)/duplicate/hide/reorder | Verified (logic, switching, moving) / Built (dialogs) | |

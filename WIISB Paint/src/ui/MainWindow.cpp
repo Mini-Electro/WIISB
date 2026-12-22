@@ -375,12 +375,18 @@ void MainWindow::buildDocks() {
     m_colourPanel = new ColourPanel;
     m_brushPanel = new BrushPanel;
     m_layers = new LayerPanel;
+    m_refs = new ReferencePanel;
     m_dockColour = mk("Colour", "dockColour", m_colourPanel);
     m_dockBrush = mk("Brushes", "dockBrushes", m_brushPanel);
     m_dockLayers = mk("Layers", "dockLayers", m_layers);
+    m_dockRefs = mk("Reference", "dockReference", m_refs);
     m_dockColour->setMinimumWidth(250);
     m_dockBrush->setMinimumWidth(250);
     m_dockLayers->setMinimumWidth(250);
+    m_dockRefs->setMinimumWidth(250);
+    connect(m_refs, &ReferencePanel::previewRequested, this, &MainWindow::showReferencePreview);
+    connect(m_refs, &ReferencePanel::backgroundChanged, this, [this] { m_canvas->update(); });
+    connect(m_refs, &ReferencePanel::colourSampled, this, [](const QColor& c) { AppState::I().setFg(c, true); });
     m_anim = new AnimationPanel;
     m_dockAnim = mk("Timeline", "dockTimeline", m_anim);
     m_dockAnim->setMinimumHeight(150);
@@ -389,8 +395,10 @@ void MainWindow::buildDocks() {
     addDockWidget(Qt::RightDockWidgetArea, m_dockColour);
     addDockWidget(Qt::RightDockWidgetArea, m_dockBrush);
     addDockWidget(Qt::RightDockWidgetArea, m_dockLayers);
+    addDockWidget(Qt::LeftDockWidgetArea, m_dockRefs);      // its own side of the window, so it doesn't squeeze the others
     resizeDocks({m_dockColour, m_dockBrush, m_dockLayers}, {250, 200, 260}, Qt::Vertical);
     resizeDocks({m_dockColour}, {290}, Qt::Horizontal);
+    m_dockRefs->hide();   // opt-in: most sessions draw without a reference
     m_brushPanel->refresh();
 }
 
@@ -436,7 +444,8 @@ void MainWindow::updateStatus() {
     DocSession* s = current();
     const InputStatus& is = InputRouter::instance()->status();
     QString in;
-    if (!is.sawPen) in = is.sawMouseOnly ? "Waiting for pen input (mouse seen)" : "Waiting for pen input";
+    if (!AppState::I().tablet.usesTablet()) in = "Mouse (pen tablet is off)";
+    else if (!is.sawPen) in = is.sawMouseOnly ? "Waiting for pen input (mouse seen)" : "Waiting for pen input";
     else in = QString("Pen: %1").arg(apiName(is.lastApi));
     m_stInput->setText(in);
     if (s && s->doc) {
@@ -486,12 +495,15 @@ void MainWindow::applyHandedness() {
     removeToolBar(m_toolStrip);
     addToolBar(left ? Qt::RightToolBarArea : Qt::LeftToolBarArea, m_toolStrip);
     m_toolStrip->show();
-    for (QDockWidget* d : {m_dockColour, m_dockBrush, m_dockLayers}) removeDockWidget(d);
+    const bool refsWereVisible = m_dockRefs->isVisible();
+    for (QDockWidget* d : {m_dockColour, m_dockBrush, m_dockLayers, m_dockRefs}) removeDockWidget(d);
     const auto area = left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
     addDockWidget(area, m_dockColour);
     addDockWidget(area, m_dockBrush);
     addDockWidget(area, m_dockLayers);
+    addDockWidget(left ? Qt::RightDockWidgetArea : Qt::LeftDockWidgetArea, m_dockRefs);
     for (QDockWidget* d : {m_dockColour, m_dockBrush, m_dockLayers}) d->show();
+    m_dockRefs->setVisible(refsWereVisible);
     resizeDocks({m_dockColour, m_dockBrush, m_dockLayers}, {250, 200, 260}, Qt::Vertical);
 }
 
@@ -513,7 +525,7 @@ void MainWindow::setCanvasOnly(bool on) {
     if (on) {
         m_layoutBeforeCanvasOnly = saveState();
         m_canvasOnly = true;
-        for (QDockWidget* d : {m_dockColour, m_dockBrush, m_dockLayers, m_dockAnim}) d->hide();
+        for (QDockWidget* d : {m_dockColour, m_dockBrush, m_dockLayers, m_dockAnim, m_dockRefs}) d->hide();
         m_toolStrip->hide();
         m_context->hide();
         m_tabs->hide();
@@ -563,10 +575,43 @@ void MainWindow::changeEvent(QEvent* e) {
 
 // ---------------------------------------------------------------------------------------------
 void MainWindow::showTabletSettings(int page) {
+    // The start menu blocks the pen so it can't draw underneath; the dialog's scratch pad needs it.
+    InputRouter* r = InputRouter::instance();
+    const bool blocked = r && r->blocked();
+    if (r) r->setBlocked(false);
     TabletDialog dlg(this, page);
     dlg.exec();
+    if (r) r->setBlocked(blocked);
     updateStatus();
-    m_canvas->setFocus();
+    if (m_start->isActive()) m_start->setFocus(); else m_canvas->setFocus();
+}
+
+void MainWindow::setUsesTablet(bool on) {
+    TabletConfig c = AppState::I().tablet;
+    c.setUsesTablet(on);
+    c.askedUse = true;
+    AppState::I().setTablet(c);
+    AppState::I().save();
+    updateStatus();
+}
+
+void MainWindow::askAboutTablet() {
+    if (AppState::I().tablet.askedUse) return;
+    QMessageBox box(this);
+    box.setObjectName("tabletQuestion");
+    box.setWindowTitle("Welcome to " WP_APP_NAME);
+    box.setText("<b>Do you draw with a pen tablet?</b>");
+    box.setInformativeText("Without one, everything works with a mouse or touchpad.\nYou can change this at any time under Settings > Use a pen tablet.");
+    auto* yes = box.addButton("Yes, set it up", QMessageBox::AcceptRole);
+    auto* no = box.addButton("No, I use a mouse", QMessageBox::NoRole);
+    auto* later = box.addButton("Ask me later", QMessageBox::RejectRole);
+    no->setObjectName("noTablet");
+    box.setEscapeButton(later);
+    box.setDefaultButton(yes);
+    box.exec();
+    if (box.clickedButton() == yes) { setUsesTablet(true); showTabletSettings(1); }
+    else if (box.clickedButton() == no) setUsesTablet(false);
+    if (m_start->isActive()) m_start->setFocus(); else m_canvas->setFocus();
 }
 
 void MainWindow::showShortcuts() {
@@ -668,9 +713,10 @@ void MainWindow::buildMenus() {
     addAct(f, "file.savenew");
     addAct(f, "file.export");
     f->addSeparator();
-    f->addAction("Open reference image...", this, [this] {
-        const QString p = QFileDialog::getOpenFileName(this, "Reference image", {}, "Images (*.png *.jpg *.jpeg *.bmp *.webp *.gif)");
-        if (!p.isEmpty()) openReference(p);
+    f->addAction("Add reference pictures...", this, [this] {
+        m_dockRefs->show();
+        m_dockRefs->raise();
+        m_refs->chooseImages();
     });
     f->addSeparator();
     f->addAction("Start menu", this, [this] { showStartScreen(); });
@@ -738,6 +784,7 @@ void MainWindow::buildMenus() {
     m_viewMenu->addAction(m_dockColour->toggleViewAction());
     m_viewMenu->addAction(m_dockBrush->toggleViewAction());
     m_viewMenu->addAction(m_dockLayers->toggleViewAction());
+    m_viewMenu->addAction(m_dockRefs->toggleViewAction());
     m_viewMenu->addSeparator();
     auto* dark = m_viewMenu->addAction("Light theme");
     dark->setCheckable(true);
@@ -749,7 +796,13 @@ void MainWindow::buildMenus() {
     }
     // Settings
     QMenu* t = mb->addMenu("Se&ttings");
-    t->addAction("Tablet...", this, [this] { showTabletSettings(0); });
+    auto* useTablet = t->addAction("Use a pen tablet");
+    useTablet->setCheckable(true);
+    useTablet->setChecked(AppState::I().tablet.usesTablet());
+    connect(useTablet, &QAction::triggered, this, [this](bool on) { setUsesTablet(on); });
+    connect(&AppState::I(), &AppState::tabletChanged, useTablet, [useTablet] { useTablet->setChecked(AppState::I().tablet.usesTablet()); });
+    t->addAction("Tablet setup...", this, [this] { showTabletSettings(0); });
+    t->addSeparator();
     t->addAction("Keyboard shortcuts...", this, [this] { showShortcuts(); });
     auto* tapPan = t->addAction("Tap Space to toggle panning (instead of hold)");
     tapPan->setCheckable(true);

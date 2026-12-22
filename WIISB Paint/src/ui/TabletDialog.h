@@ -114,5 +114,6 @@ private:
     CaptureBox* m_capture;
     QString m_capturing;   // "cw" / "ccw"
     QCheckBox* m_left;
+    QCheckBox* m_use;
 };
 } // namespace wp

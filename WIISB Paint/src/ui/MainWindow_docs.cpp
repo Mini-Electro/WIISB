@@ -92,6 +92,7 @@ void MainWindow::bindSession(DocSession* s) {
     m_canvas->setPlaybackLock(false);
     m_canvas->setSession(s);
     m_layers->setSession(s);
+    m_refs->setSession(s);
     if (s && s->doc && s->doc->animated()) m_dockAnim->show();
     updateTitle();
     updateTabs();
@@ -173,6 +174,7 @@ bool MainWindow::saveSession(DocSession* s, bool forceDialog) {
     }
     s->path = path;
     s->title = QFileInfo(path).completeBaseName();
+    m_refs->rememberFor(s);
     s->savedRevision = rev;
     s->dirty = s->dirtyRevision != rev;
     s->lastSaved = QDateTime::currentDateTime();
@@ -227,6 +229,7 @@ bool MainWindow::closeSession(int index, bool askUser) {
     if (m_docs.empty()) {
         bindSession(nullptr);
         m_layers->setSession(nullptr);
+        m_refs->setSession(nullptr);
         if (askUser && !m_closing && !m_suppressPrompts) showStartScreen();
     }
     else setCurrentIndex(std::min(index, int(m_docs.size()) - 1));
@@ -536,12 +539,12 @@ void MainWindow::runTransform() {
     m_canvas->setFocus();
 }
 
-void MainWindow::openReference(const QString& path) {
+void MainWindow::showReferencePreview(const QImage& img, const QString& title) {
     if (!m_ref) {
         m_ref = new ReferenceWindow(this);
         connect(m_ref, &ReferenceWindow::colourSampled, this, [](const QColor& c) { AppState::I().setFg(c, true); });
     }
-    if (!m_ref->loadFile(path)) { QMessageBox::warning(this, "Reference", "That image could not be opened."); return; }
+    m_ref->setImage(img, title);
     m_ref->show();
     m_ref->raise();
 }
@@ -632,8 +635,6 @@ void MainWindow::buildStartScreen() {
     });
     connect(m_start, &StartScreen::closed, this, [this] {
         m_canvas->setFocus();
-        // First run: offer the pen check once the menu is out of the way. It is skippable and never blocks drawing.
-        if (!m_suppressPrompts && !AppState::I().tablet.firstRunDone) QTimer::singleShot(250, this, [this] { showTabletSettings(1); });
     });
 }
 

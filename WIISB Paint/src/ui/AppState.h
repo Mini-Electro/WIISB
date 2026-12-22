@@ -13,6 +13,7 @@
 #include "ui/Theme.h"
 #include <QColor>
 #include <QDateTime>
+#include <QImage>
 #include <QObject>
 #include <QSettings>
 #include <memory>
@@ -66,6 +67,12 @@ struct DocSession {
     QString lastExportPath;
     QDateTime lastSaved;
     void markDirty() { dirty = true; ++dirtyRevision; }
+    // Reference picture shown behind the artwork. Set in the Reference panel, which also remembers it per project file.
+    // Only the canvas view draws it: it is never part of the project, the undo history or an export.
+    QString bgReferencePath;
+    QImage bgReferenceImg;
+    float bgReferenceOpacity = 0.5f;
+    bool bgReferenceLoaded = false;   // the remembered picture for this project has been looked up
 };
 
 class AppState : public QObject {

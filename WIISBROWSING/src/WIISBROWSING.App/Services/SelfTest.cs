@@ -193,7 +193,7 @@ public static class SelfTest
         await Check("new tab page renders (internal wiisb:// page)", async () =>
         {
             var ok = await Until(() => tabs.ActiveTab?.Title == "New tab" || tabs.ActiveTab?.Title == "WIISBROWSING");
-            await Until(async () => (await Js(tabs.ActiveTab!, "document.querySelectorAll('.tile').length")) != "0", 8000);
+            await Until(async () => int.TryParse(await Js(tabs.ActiveTab!, "document.querySelectorAll('.tile').length"), out var n) && n > 0, 20000);   // "null" while it is still loading
             await Task.Delay(1500);
             var tiles = await Js(tabs.ActiveTab!, "document.querySelectorAll('.tile').length");
             var search = await Js(tabs.ActiveTab!, "document.querySelector('.search input')!==null");

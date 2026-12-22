@@ -8,6 +8,7 @@
 #include "core/AnimExport.h"
 #include "ui/LayerPanel.h"
 #include "ui/RadialPalette.h"
+#include "ui/ReferencePanel.h"
 #include "ui/StartScreen.h"
 #include "ui/Widgets.h"
 #include <QCheckBox>
@@ -53,12 +54,15 @@ public:
     LayerPanel* layers() { return m_layers; }
     RadialPalette* radial() { return m_radial; }
     AnimationPanel* anim() { return m_anim; }
+    ReferencePanel* references() { return m_refs; }
     bool runCommand(const QString& id);
     void applyWorkspace(const QString& name);
     void setCanvasOnly(bool on);
     bool canvasOnly() const { return m_canvasOnly; }
     void showTabletSettings(int page = 0);
-    void openReference(const QString& path);
+    void askAboutTablet();              // first start only: "do you draw with a pen tablet?"
+    void setUsesTablet(bool on);
+    void showReferencePreview(const QImage& img, const QString& title);
     int sessionCount() const { return int(m_docs.size()); }
     DocSession* sessionAt(int i) const { return i >= 0 && i < int(m_docs.size()) ? m_docs[i].get() : nullptr; }
     void setCurrentIndex(int i);
@@ -130,11 +134,12 @@ private:
     QToolBar* m_toolStrip;
     QToolBar* m_context;
     QStackedWidget* m_ctxStack;
-    QDockWidget *m_dockColour, *m_dockBrush, *m_dockLayers, *m_dockAnim;
+    QDockWidget *m_dockColour, *m_dockBrush, *m_dockLayers, *m_dockAnim, *m_dockRefs;
     AnimationPanel* m_anim;
     ColourPanel* m_colourPanel;
     BrushPanel* m_brushPanel;
     LayerPanel* m_layers;
+    ReferencePanel* m_refs;
     VSlider *m_sizeSlider, *m_opSlider;
     std::map<Tool, QToolButton*> m_toolBtn;
     QLabel *m_stFrame, *m_stInput, *m_stLayer, *m_stZoom, *m_stRot, *m_stSave, *m_stPressure;

@@ -232,9 +232,11 @@ bool ReferenceWindow::loadFile(const QString& path) {
 void ReferenceWindow::setImage(const QImage& img, const QString& title) {
     m_img = img;
     setWindowTitle("Reference - " + title);
-    m_fitted = false;
+    m_fitted = m_touched = false;
     update();
 }
+void ReferenceWindow::mouseDoubleClickEvent(QMouseEvent*) { m_fitted = m_touched = false; update(); }
+void ReferenceWindow::resizeEvent(QResizeEvent*) { if (!m_touched) m_fitted = false; }
 QTransform ReferenceWindow::xf() const {
     QTransform t;
     t.translate(width() / 2.0, height() / 2.0);
@@ -261,7 +263,7 @@ void ReferenceWindow::paintEvent(QPaintEvent*) {
     p.resetTransform();
     p.setPen(AppState::I().theme().textDim);
     p.drawText(QRect(6, height() - 20, width() - 12, 16), Qt::AlignLeft | Qt::AlignVCenter,
-               QString("%1%   |   drag: pan   wheel: zoom   Alt+click or I+click: sample colour   0: fit").arg(int(m_zoom * 100)));
+               QString(isWindow() ? "%1%   |   drag: pan   wheel: zoom   Alt+click or I+click: sample colour   0: fit" : "%1%   Alt+click: pick colour").arg(int(m_zoom * 100)));
 }
 void ReferenceWindow::mousePressEvent(QMouseEvent* e) {
     if (e->button() == Qt::LeftButton && (e->modifiers() & Qt::AltModifier || m_eyedrop)) {
@@ -278,6 +280,7 @@ void ReferenceWindow::mousePressEvent(QMouseEvent* e) {
 }
 void ReferenceWindow::mouseMoveEvent(QMouseEvent* e) {
     if (!m_panning) return;
+    m_touched = true;
     m_centre -= (e->position() - m_last) / m_zoom;
     m_last = e->position();
     update();
@@ -289,10 +292,12 @@ void ReferenceWindow::wheelEvent(QWheelEvent* e) {
     m_zoom = std::clamp(m_zoom * f, 0.02, 32.0);
     const QPointF after = xf().inverted().map(e->position());
     m_centre += before - after;
+    m_touched = true;
     update();
+    e->accept();
 }
 void ReferenceWindow::keyPressEvent(QKeyEvent* e) {
-    if (e->key() == Qt::Key_0) { m_fitted = false; update(); }
+    if (e->key() == Qt::Key_0) { m_fitted = m_touched = false; update(); }
     else if (e->key() == Qt::Key_I) m_eyedrop = !m_eyedrop;
     else QWidget::keyPressEvent(e);
 }

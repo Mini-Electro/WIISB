@@ -260,6 +260,9 @@ TabletDialog::TabletDialog(QWidget* parent, int startPage) : QDialog(parent), m_
     setWindowTitle("Settings - Tablet");
     resize(920, 700);
     auto* lay = new QVBoxLayout(this);
+    m_use = new QCheckBox("I use a pen tablet");
+    m_use->setToolTip("Turn this off to draw with a mouse or touchpad only");
+    lay->addWidget(m_use);
     auto* tabs = new QTabWidget;
     lay->addWidget(tabs, 1);
     tabs->addTab(buildDevicePage(), "Device");
@@ -272,8 +275,22 @@ TabletDialog::TabletDialog(QWidget* parent, int startPage) : QDialog(parent), m_
     tabs->setCurrentIndex(std::clamp(startPage, 0, tabs->count() - 1));
     auto* bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     lay->addWidget(bb);
+    auto syncUse = [this, tabs] {
+        const bool on = m_cfg.usesTablet();
+        m_use->setChecked(on);
+        m_api->setCurrentIndex(std::max(0, m_api->findData(int(m_cfg.api))));
+        for (int i = 1; i < tabs->count(); ++i) tabs->setTabEnabled(i, on);    // Device also holds the mouse options
+        if (InputRouter::instance()) InputRouter::instance()->setApiPref(m_cfg.api);
+    };
+    connect(m_use, &QCheckBox::clicked, this, [this, syncUse](bool on) { m_cfg.setUsesTablet(on); syncUse(); });
+    connect(m_api, QOverload<int>::of(&QComboBox::activated), this, [this, syncUse](int) {
+        const ApiPref picked = ApiPref(m_api->currentData().toInt());
+        if (picked == ApiPref::MouseOnly) m_cfg.setUsesTablet(false); else m_cfg.api = picked;
+        syncUse();
+    });
+    syncUse();
     connect(bb, &QDialogButtonBox::accepted, this, [this] {
-        m_cfg.firstRunDone = true;
+        m_cfg.firstRunDone = m_cfg.askedUse = true;
         AppState::I().setTablet(m_cfg);
         AppState::I().save();
         accept();
@@ -282,6 +299,7 @@ TabletDialog::TabletDialog(QWidget* parent, int startPage) : QDialog(parent), m_
         // Cancel keeps nothing, but still remembers that the first-run test was seen so it does not nag again.
         TabletConfig c = AppState::I().tablet;
         if (!c.firstRunDone) { c.firstRunDone = true; AppState::I().setTablet(c); AppState::I().save(); }
+        if (InputRouter::instance()) InputRouter::instance()->setApiPref(c.api);    // undo what was being tried out
         reject();
     });
     connect(&m_timer, &QTimer::timeout, this, [this] { refreshStatus(); });
@@ -353,7 +371,6 @@ QWidget* TabletDialog::buildDevicePage() {
     l->addStretch(1);
     connect(copy, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(QDir::toNativeSeparators(QCoreApplication::applicationFilePath())); });
     connect(m_profile, QOverload<int>::of(&QComboBox::activated), this, [this](int) { m_cfg.profileId = m_profile->currentData().toString(); refreshStatus(); });
-    connect(m_api, QOverload<int>::of(&QComboBox::activated), this, [this](int) { m_cfg.api = ApiPref(m_api->currentData().toInt()); if (InputRouter::instance()) InputRouter::instance()->setApiPref(m_cfg.api); });
     connect(cur, QOverload<int>::of(&QComboBox::activated), this, [this](int i) { m_cfg.cursor = CursorStyle(i); });
     connect(m_left, &QCheckBox::toggled, this, [this](bool b) { m_cfg.leftHanded = b; rebuildKeyTable(); });
     connect(mp, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) { m_cfg.mousePressure = float(v); });
@@ -371,7 +388,9 @@ void TabletDialog::refreshStatus() {
     m_profileInfo->setText(lines.join("\n"));
     const InputStatus* s = InputRouter::instance() ? &InputRouter::instance()->status() : nullptr;
     QString obs;
-    if (!s || !s->sawPen) {
+    if (!m_cfg.usesTablet()) {
+        obs = "Pen input is switched off. Tick \"I use a pen tablet\" above to switch it on.";
+    } else if (!s || !s->sawPen) {
         obs = s && s->sawMouseOnly ? "Waiting for pen input. Only mouse input has been seen so far - touch the pen to the tablet." : "Waiting for pen input. Move the pen over this window or draw on the scratch pad.";
     } else {
         obs = QString("API in use: %1\nDevice: %2\nPressure data: %3\nRaw pressure seen: last %4 of max %5 (%6)\nPen buttons now: barrel %7, eraser end %8\nEvents received: %9")

@@ -8,6 +8,8 @@
 #include "ui/TabletDialog.h"
 #include "ui/BrushPanel.h"
 #include "ui/Dialogs.h"
+#include "ui/ReferencePanel.h"
+#include <QPainter>
 #include <QApplication>
 #include <QEventLoop>
 #include <QMenuBar>
@@ -411,6 +413,141 @@ int runSelfTest(MainWindow& win, const QString& outDir) {
 } // namespace wp
 
 namespace wp {
+int runReferenceTest(MainWindow& win, const QString& outDir) {
+    QDir().mkpath(outDir);
+    Report R;
+    AppState& st = AppState::I();
+    ReferencePanel* refs = win.references();
+    st.settings().remove("refs");       // scripted runs have their own settings; start from an empty gallery
+    auto shot = [&](const char* name) { pump(60); win.grab().save(outDir + "/" + name + ".png"); };
+    auto centre = [&] {
+        const QImage v = win.canvas()->grab().toImage();
+        return v.pixelColor(v.width() / 2, v.height() / 2);
+    };
+    auto text = [](const QColor& c) { return QString("(%1,%2,%3)").arg(c.red()).arg(c.green()).arg(c.blue()); };
+
+    // Two pictures: a plain red one, and one with shapes so the screenshots show something.
+    const QString red = outDir + "/ref_red.png", scene = outDir + "/ref_scene.png";
+    QImage src(200, 100, QImage::Format_ARGB32);
+    src.fill(QColor(220, 30, 30));
+    src.save(red);
+    QImage pic(900, 900, QImage::Format_ARGB32);
+    pic.fill(QColor(150, 200, 235));
+    { QPainter p(&pic); p.setRenderHint(QPainter::Antialiasing); p.setPen(Qt::NoPen);
+      p.setBrush(QColor(250, 210, 90)); p.drawEllipse(QPoint(680, 200), 90, 90);
+      p.setBrush(QColor(90, 150, 90)); p.drawEllipse(QPoint(300, 900), 520, 330);
+      p.setBrush(QColor(60, 120, 80)); p.drawEllipse(QPoint(760, 960), 420, 330); }
+    pic.save(scene);
+
+    NewDocParams np;
+    np.width = 400; np.height = 400; np.dpi = 300; np.transparent = true;
+    DocSession* s = win.newDocument(np);
+    auto* dock = win.findChild<QDockWidget*>("dockReference");
+    R.check(dock && !dock->isVisible(), "the Reference panel is closed until asked for");
+    dock->show();
+    shot("1_empty_panel");
+
+    // --- gallery
+    R.check(refs->addImages({red, scene, outDir + "/not_there.png"}) == 2 && refs->count() == 2, "two pictures are added, a missing file is refused");
+    R.check(refs->addImages({red}) == 0 && refs->count() == 2, "the same picture is not listed twice");
+    R.check(refs->selectedPath().endsWith("ref_red.png"), "adding it again selects it");
+    R.check(st.settings().value("refs/gallery").toStringList().size() == 2, "the gallery is remembered for next time");
+    R.check(s->bgReferenceImg.isNull(), "adding pictures does not change the canvas");
+
+    // --- behind a transparent picture
+    const QColor before = centre();
+    refs->backgroundBox()->click();
+    refs->opacitySlider()->setValue(60);
+    pump(20);
+    QColor c = centre();
+    R.check(c.red() > c.blue() + 60, "transparent canvas: the reference shows through " + text(before) + " -> " + text(c));
+    refs->select(1);
+    R.check(!refs->backgroundBox()->isChecked() && s->bgReferencePath.endsWith("ref_red.png"), "looking at another picture keeps the one behind the drawing");
+    IOResult er = exportPng(*s->doc, outDir + "/export.png");
+    QImage out(outDir + "/export.png");
+    R.check(er.ok && !out.isNull() && qAlpha(out.pixel(200, 200)) == 0, "it is not in the exported PNG");
+    R.check(!s->dirty && !s->hist->canUndo(), "it is not an edit: nothing to save, nothing to undo");
+    refs->select(0);
+    refs->backgroundBox()->click();
+    pump(20);
+    R.check(s->bgReferenceImg.isNull() && centre() == before, "unticking removes it again");
+
+    // --- behind white paper, which would otherwise cover it
+    np.width = np.height = 1200; np.transparent = false;
+    DocSession* w = win.newDocument(np);
+    pump(50);
+    R.check(w->bgReferenceImg.isNull(), "another project starts without a background picture");
+    R.check(centre() == QColor(255, 255, 255), "the paper is white");
+    refs->backgroundBox()->click();
+    refs->opacitySlider()->setValue(100);
+    pump(20);
+    c = centre();
+    R.check(std::abs(c.red() - 220) < 4 && std::abs(c.green() - 30) < 4, "white paper: the reference still shows, in its own colours " + text(c));
+    w->hist->begin();
+    { Layer* l = w->doc->active(); for (int y = 560; y < 640; ++y) for (int x = 560; x < 640; ++x) l->pixels.setPixel(x, y, 0xFF000000u); }
+    w->hist->commit("Test mark");
+    win.canvas()->setSession(w);
+    pump(20);
+    c = centre();
+    R.check(c.red() < 6 && c.green() < 6, "black paint on top of it stays black " + text(c));
+
+    // --- remembered with the project file, but not stored in it
+    refs->select(1);
+    refs->backgroundBox()->click();
+    refs->opacitySlider()->setValue(45);
+    w->path = outDir + "/with_reference.wpaint";
+    R.check(win.saveSession(w, false), "project saved");
+    shot("2_side_and_background");
+    const int idx = win.sessionCount() - 1;
+    win.closeSession(idx, false);
+    R.check(win.openFile(outDir + "/with_reference.wpaint"), "project opened again");
+    DocSession* again = win.sessionAt(win.sessionCount() - 1);
+    R.check(!again->bgReferenceImg.isNull() && again->bgReferencePath.endsWith("ref_scene.png") && std::abs(again->bgReferenceOpacity - 0.45f) < 0.01f,
+            "its background picture and strength come back");
+    refs->select(1);
+    refs->removeSelected();
+    R.check(refs->count() == 1 && again->bgReferenceImg.isNull() && QFile::exists(scene), "removing a picture clears it from the canvas and leaves the file alone");
+
+    // --- the tablet question and switch
+    InputRouter* router = InputRouter::instance();
+    TabletConfig t; t.api = ApiPref::QtTablet; st.setTablet(t);
+    auto answer = [&](const QString& button, const QString& png) {
+        bool seen = false;
+        QTimer::singleShot(250, &win, [&] {
+            QWidget* box = QApplication::activeModalWidget();
+            if (!box || box->objectName() != "tabletQuestion") return;
+            seen = true;
+            box->grab().save(outDir + "/" + png);
+            for (auto* b : box->findChildren<QPushButton*>()) if (b->text() == button) { b->click(); return; }
+        });
+        win.askAboutTablet();
+        pump(300);
+        return seen;
+    };
+    R.check(answer("Ask me later", "3_question.png") && !st.tablet.askedUse && st.tablet.usesTablet(), "first start asks; \"later\" leaves the pen working and asks again");
+    R.check(answer("No, I use a mouse", "3_question.png") && !st.tablet.usesTablet() && router->apiPref() == ApiPref::MouseOnly, "\"No\" switches pen input off");
+    R.check(!answer("No, I use a mouse", "unused.png"), "it does not ask twice");
+    st.load();
+    R.check(!st.tablet.usesTablet() && st.tablet.askedUse, "the answer survives a restart");
+    QAction* use = nullptr;
+    for (QAction* m : win.menuBar()->actions()) if (m->menu()) for (QAction* a : m->menu()->actions()) if (a->text() == "Use a pen tablet") use = a;
+    R.check(use && use->isCheckable() && !use->isChecked(), "Settings > Use a pen tablet is there, and off");
+    if (use) use->trigger();
+    R.check(st.tablet.api == ApiPref::QtTablet && router->apiPref() == ApiPref::QtTablet && use && use->isChecked(), "switching it on brings back the earlier pen setting");
+    { TabletConfig off = st.tablet; off.setUsesTablet(false); st.setTablet(off); TabletDialog d(&win, 0); d.show(); pump(50); d.grab().save(outDir + "/4_tablet_off.png"); }
+    R.check(use && !use->isChecked(), "the menu follows changes made in the Tablet setup window");
+    shot("5_window");
+
+    st.settings().remove("refs");
+    st.setTablet(TabletConfig());
+    st.save();
+    R.lines << QString("\n%1 checks, %2 failed").arg(R.checks).arg(R.fails);
+    QFile rep(outDir + "/reftest_report.txt");
+    if (rep.open(QIODevice::WriteOnly | QIODevice::Text)) QTextStream(&rep) << R.lines.join("\n") << "\n";
+    fprintf(stderr, "\n%d checks, %d failed\n", R.checks, R.fails);
+    return R.fails ? 1 : 0;
+}
+
 int runDialogShots(MainWindow& win, const QString& outDir) {
     QDir().mkpath(outDir);
     NewDocParams np;

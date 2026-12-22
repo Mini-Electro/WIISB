@@ -49,6 +49,7 @@ public static class SettingKeys
     public const string ProxyServer = "net.proxyServer";
     public const string UiScale = "ui.scale";
     public const string TabsOnLeftWidthCompact = "tabs.compact";
+    public const string SideTabsRestored = "tabs.sideRestored";  // the one-time move back from 0.2.0's tabs on top has been done
     public const string AutoUpdate = "updates.auto";             // app-wide: look for and download new versions in the background
 }
 
@@ -69,13 +70,13 @@ public sealed class SettingsStore
         [SettingKeys.ConfirmCloseMany] = "true",
         [SettingKeys.ThemeId] = "graphite",
         [SettingKeys.ReduceMotion] = "false",
-        [SettingKeys.TabLayout] = "horizontal",
+        [SettingKeys.TabLayout] = "vertical-left",
         [SettingKeys.TabPanelWidth] = "236",
         [SettingKeys.TabPreviews] = "false",
         [SettingKeys.HighlightRecent] = "true",
         [SettingKeys.AutoCluster] = "suggest",
         [SettingKeys.SidebarExpanded] = "false",
-        [SettingKeys.SidebarVisible] = "false",
+        [SettingKeys.SidebarVisible] = "true",
         [SettingKeys.SidebarPanelWidth] = "380",
         [SettingKeys.SearchEngine] = "wiisb",
         [SettingKeys.SearchIndexPages] = "true",
@@ -154,6 +155,17 @@ public sealed class SettingsStore
     public IReadOnlyDictionary<string, string> Snapshot()
     {
         lock (_gate) return new Dictionary<string, string>(_cache);
+    }
+
+    /// <summary>
+    /// 0.2.0 put the tabs on top and its welcome page saved that as the choice. Side tabs are the default again, so a profile that still
+    /// says "on top" goes back to them once. Picking tabs on top afterwards sticks.
+    /// </summary>
+    public void RestoreSideTabsOnce()
+    {
+        if (GetBool(SettingKeys.SideTabsRestored)) return;
+        if (Get(SettingKeys.TabLayout) == "horizontal") Remove(SettingKeys.TabLayout);
+        SetBool(SettingKeys.SideTabsRestored, true);
     }
 
     public void ResetAll()

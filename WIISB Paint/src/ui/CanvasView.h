@@ -4,6 +4,7 @@
 #include "core/Document.h"
 #include "core/StrokeSession.h"
 #include "ui/AppState.h"
+#include <QPainter>
 #include <QTimer>
 #include <QWidget>
 #include <memory>
@@ -117,6 +118,9 @@ private:
     void finishFill(bool apply);
     void commitSelectionShape(const QPainterPath& path);
     void paintOverlays(QPainter& p);
+    bool hasReference() const;
+    static bool bottomLayerIsOpaque(const Document& doc);
+    void drawReference(QPainter& p, QPainter::CompositionMode mode) const;
     void paintBrushCursor(QPainter& p);
     QRectF cursorRect() const;
     void updateCursorShape();

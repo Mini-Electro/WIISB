@@ -786,6 +786,35 @@ void CanvasView::toast(const QString& text, const QPointF& at) {
 }
 void CanvasView::showSizeFootprint(bool on) { m_footprint = on; update(); }
 
+bool CanvasView::hasReference() const {
+    return m_s && !m_s->bgReferenceImg.isNull() && m_s->bgReferenceOpacity > 0.001f;
+}
+
+bool CanvasView::bottomLayerIsOpaque(const Document& doc) {
+    if (doc.soloId() >= 0) return false;
+    for (const Layer& l : doc.root()) {
+        if (!l.visible) continue;
+        if (l.isFolder || l.opacity < 0.999f || l.blend != Blend::Normal || (l.hasMask && l.maskEnabled)) return false;
+        for (int y = 0; y < 9; ++y)
+            for (int x = 0; x < 9; ++x)
+                if (pA(l.pixels.pixel(x * (doc.width() - 1) / 8, y * (doc.height() - 1) / 8)) != 255) return false;
+        return true;
+    }
+    return false;
+}
+
+void CanvasView::drawReference(QPainter& p, QPainter::CompositionMode mode) const {
+    const QSizeF doc(m_s->doc->width(), m_s->doc->height());
+    const QSizeF size = QSizeF(m_s->bgReferenceImg.size()).scaled(doc, Qt::KeepAspectRatio);
+    const QRectF to(QPointF((doc.width() - size.width()) / 2, (doc.height() - size.height()) / 2), size);
+    p.save();
+    p.setCompositionMode(mode);
+    p.setOpacity(std::clamp(double(m_s->bgReferenceOpacity), 0.0, 1.0));
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    p.drawImage(to, m_s->bgReferenceImg);
+    p.restore();
+}
+
 void CanvasView::paintEvent(QPaintEvent* ev) {
     QPainter p(this);
     p.fillRect(ev->rect(), AppState::I().theme().canvasSurround);
@@ -807,7 +836,12 @@ void CanvasView::paintEvent(QPaintEvent* ev) {
     const double screenScale = m_view.zoom * devicePixelRatioF();
     p.setRenderHint(QPainter::SmoothPixmapTransform, screenScale < 1.5);
     p.setTransform(T, true);
+    // Normally the reference goes under the artwork. White paper (or an imported picture) at the bottom would hide it, so
+    // there it is multiplied in instead, which on white looks exactly like a picture printed on the paper.
+    const bool paper = hasReference() && bottomLayerIsOpaque(doc);
+    if (hasReference() && !paper) drawReference(p, QPainter::CompositionMode_SourceOver);
     if (!m_composite.isNull()) p.drawImage(QPoint(0, 0), m_composite);
+    if (paper) drawReference(p, QPainter::CompositionMode_Multiply);
     if (!m_onionPrev.isNull() || !m_onionNext.isNull()) {
         p.setOpacity(0.38);
         if (!m_onionPrev.isNull()) p.drawImage(QPoint(0, 0), m_onionPrev);

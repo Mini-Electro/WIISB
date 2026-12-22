@@ -24,7 +24,7 @@ pub(super) struct Def {
     /// File name of the app's setup program inside the launcher's `apps` folder.
     pub(super) installer: &'static str,
     /// A portable app has no setup program: `installer` is a .zip that "Install" unpacks into the per-user programs folder.
-    /// It has no version registered with Windows and no online update source.
+    /// Its version is in `version.txt` beside the program; updates come from the copy inside the launcher, not from GitHub.
     pub(super) portable: bool,
     /// Where the project's own builds end up, relative to the folder that holds all the WIISB projects.
     project_builds: &'static [&'static [&'static str]],
@@ -215,6 +215,32 @@ fn find_installer(d: &Def, resource_dir: Option<&Path>) -> Option<PathBuf> {
     installer_candidates(d, resource_dir).into_iter().find(|p| is_valid_installer(d, p))
 }
 
+fn read_version(p: &Path) -> Option<String> {
+    let v = std::fs::read_to_string(p).ok()?.trim().to_string();
+    (!v.is_empty() && v.len() <= 20 && v.chars().all(|c| c.is_ascii_digit() || c == '.')).then_some(v)
+}
+
+/// The version of the portable package that ships inside the launcher.
+fn packaged_version(zip: &Path) -> Option<String> {
+    let name = zip.file_name()?.to_str()?.replace("-portable.zip", "-version.txt");
+    read_version(&zip.with_file_name(name))
+}
+
+/// For a portable app: (installed version, version inside the launcher, whether that is an update).
+/// Copies installed before packages carried a version have none, and count as older.
+pub(super) fn portable_versions(program: Option<&Path>, zip: Option<&Path>) -> (Option<String>, Option<String>, bool) {
+    let installed = program.and_then(|p| read_version(&p.with_file_name("version.txt")));
+    let packaged = zip.and_then(packaged_version);
+    let newer = program.is_some() && packaged.as_deref().is_some_and(|p| installed.as_deref().map_or(true, |i| super::other_updates::is_newer(p, i)));
+    (installed, packaged, newer)
+}
+
+/// The same for the copy the launcher installed on this PC (development builds and hand-picked programs are left alone).
+pub(super) fn portable_update(d: &Def, saved: &BTreeMap<String, String>, resource_dir: Option<&Path>) -> (Option<String>, Option<String>, bool) {
+    let program = find(d, saved).filter(|(_, src)| *src == "installed").map(|(p, _)| p);
+    portable_versions(program.as_deref(), find_installer(d, resource_dir).as_deref())
+}
+
 /// Where a portable app is unpacked: `%LOCALAPPDATA%\Programs\<folder>`, one of the places `candidates` already looks.
 fn portable_target(d: &Def) -> AppResult<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or_else(|| AppError::Invalid("This PC has no per-user programs folder.".into()))?;
@@ -325,7 +351,7 @@ pub(super) fn describe(d: &'static Def, saved: &BTreeMap<String, String>, runnin
         running: running.iter().any(|n| n.eq_ignore_ascii_case(d.exe)),
         icon,
         can_install: find_installer(d, resource_dir).is_some(),
-        installed_version: found.as_ref().filter(|(_, src)| *src == "installed").and_then(|_| installed_version(d)),
+        installed_version: found.as_ref().filter(|(_, src)| *src == "installed").and_then(|(p, _)| if d.portable { portable_versions(Some(p), None).0 } else { installed_version(d) }),
     }
 }
 
@@ -353,7 +379,7 @@ pub async fn install_other_app(app: AppHandle, state: State<'_, AppState>, id: S
     let exe = d.exe;
     let target = if d.portable { Some(portable_target(d)?) } else { None };
     if d.portable && running_exes().iter().any(|n| n.eq_ignore_ascii_case(exe)) {
-        return Err(AppError::AlreadyRunning(format!("{name} is open. Close it, then press Install again.")));
+        return Err(AppError::AlreadyRunning(format!("{name} is open. Close it, then try again.")));
     }
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
@@ -563,7 +589,28 @@ mod tests {
     }
 
     #[test]
-    fn a_portable_app_reports_no_update_problem_and_refuses_online_updates() {
+    fn a_portable_app_is_updated_from_the_newer_copy_inside_the_launcher() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("WIISBPaint.exe");
+        let zip = dir.path().join("WIISBPaint-portable.zip");
+        let (inside, beside) = (dir.path().join("version.txt"), dir.path().join("WIISBPaint-version.txt"));
+        let v = |i: Option<&str>, p: Option<&str>| (i.map(str::to_string), p.map(str::to_string));
+        let check = |program: Option<&Path>| portable_versions(program, Some(&zip));
+        assert_eq!(check(Some(&program)), (None, None, false), "nothing known: nothing offered");
+        std::fs::write(&beside, "0.3.0\r\n").unwrap();
+        assert_eq!(check(Some(&program)), (None, Some("0.3.0".into()), true), "a copy from before versions were recorded");
+        assert_eq!(check(None), (None, Some("0.3.0".into()), false), "not installed: Install, not Update");
+        for (installed, offered) in [("0.2.9", true), ("0.3.0", false), ("0.10.0", false)] {
+            std::fs::write(&inside, installed).unwrap();
+            let (i, p) = v(Some(installed), Some("0.3.0"));
+            assert_eq!(check(Some(&program)), (i, p, offered));
+        }
+        std::fs::write(&beside, "<script>").unwrap();
+        assert_eq!(check(Some(&program)).1, None);
+    }
+
+    #[test]
+    fn a_portable_app_never_asks_github() {
         let out = super::super::other_updates::check_for_test("paint");
         assert!(out.0.is_none() && !out.1, "no message, no update offered");
     }

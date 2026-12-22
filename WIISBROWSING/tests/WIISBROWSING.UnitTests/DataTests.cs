@@ -247,17 +247,42 @@ public class SessionAndSettingsTests
     }
 
     [Fact]
+    public void Tabs_on_top_from_0_2_0_move_back_to_the_side_once()
+    {
+        using var p = ProfileData.OpenInMemory();
+        var s = p.Settings;
+        s.Set(SettingKeys.TabLayout, "horizontal");
+        s.RestoreSideTabsOnce();
+        Assert.Equal("vertical-left", s.Get(SettingKeys.TabLayout));
+        s.Set(SettingKeys.TabLayout, "horizontal");
+        s.RestoreSideTabsOnce();
+        Assert.Equal("horizontal", s.Get(SettingKeys.TabLayout));
+    }
+
+    [Theory]
+    [InlineData("vertical-right")]
+    [InlineData("compact")]
+    [InlineData("hidden")]
+    public void Other_tab_layouts_are_left_alone(string layout)
+    {
+        using var p = ProfileData.OpenInMemory();
+        p.Settings.Set(SettingKeys.TabLayout, layout);
+        p.Settings.RestoreSideTabsOnce();
+        Assert.Equal(layout, p.Settings.Get(SettingKeys.TabLayout));
+    }
+
+    [Fact]
     public void Settings_have_defaults_persist_and_notify()
     {
         using var p = ProfileData.OpenInMemory();
         var s = p.Settings;
-        Assert.Equal("horizontal", s.Get(SettingKeys.TabLayout));
+        Assert.Equal("vertical-left", s.Get(SettingKeys.TabLayout));
         Assert.True(s.GetBool(SettingKeys.AdBlockEnabled));
         string? changed = null;
         s.Changed += k => changed = k;
-        s.Set(SettingKeys.TabLayout, "vertical-left");
+        s.Set(SettingKeys.TabLayout, "horizontal");
         Assert.Equal(SettingKeys.TabLayout, changed);
-        Assert.Equal("vertical-left", s.Get(SettingKeys.TabLayout));
+        Assert.Equal("horizontal", s.Get(SettingKeys.TabLayout));
         s.SetInt(SettingKeys.SleepMinutes, 5);
         Assert.Equal(5, s.GetInt(SettingKeys.SleepMinutes));
         s.SetJson(SettingKeys.StartupUrls, new[] { "https://a/", "https://b/" });

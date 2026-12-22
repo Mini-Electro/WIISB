@@ -168,6 +168,8 @@ void AppState::load() {
     tablet.showPressure = s.value("tablet/showPressure", false).toBool();
     tablet.leftHanded = s.value("tablet/leftHanded", false).toBool();
     tablet.firstRunDone = s.value("tablet/firstRunDone", false).toBool();
+    tablet.penApi = ApiPref(s.value("tablet/penApi", int(ApiPref::Auto)).toInt());
+    tablet.askedUse = s.value("tablet/askedUse", !tablet.usesTablet()).toBool();   // "mouse only" already answers it
     {
         const QByteArray cj = s.value("tablet/customCurve").toByteArray();
         if (!cj.isEmpty()) tablet.custom = Curve::fromJson(QJsonDocument::fromJson(cj).array());
@@ -216,6 +218,8 @@ void AppState::save() {
     s.setValue("tablet/showPressure", tablet.showPressure);
     s.setValue("tablet/leftHanded", tablet.leftHanded);
     s.setValue("tablet/firstRunDone", tablet.firstRunDone);
+    s.setValue("tablet/penApi", int(tablet.penApi));
+    s.setValue("tablet/askedUse", tablet.askedUse);
     s.setValue("tablet/customCurve", QJsonDocument(tablet.custom.toJson()).toJson(QJsonDocument::Compact));
     s.setValue("radial/slots", radialSlots);
     ShortcutMap::I().save(s);

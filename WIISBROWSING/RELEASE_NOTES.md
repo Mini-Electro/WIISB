@@ -1,3 +1,8 @@
+# WIISBROWSING 0.2.1
+
+* **Tabs are back on the side**, with the sidebar for workspaces and web apps next to them. This is the default again.
+* If your tabs are on top because of 0.2.0, this update moves them to the side once. To put them back on top: Settings → Tabs → Tab layout.
+
 # WIISBROWSING 0.2.0
 
 * **New look:** tabs on top, a new dark theme, a new light theme, a simpler new-tab page. The app sidebar is off by default.

@@ -34,7 +34,7 @@ WB.pages.settings = async function (root, ctx) {
       txt('newtab.userName', 'Name on the new tab page', 'Used for the greeting. Stays on this PC.'),
     ],
     tabs: () => [
-      sel('tabs.layout', 'Tab layout', 'Changing this never reloads your pages.', [['horizontal', 'On top (default)'], ['vertical-left', 'Vertical, left'], ['vertical-right', 'Vertical, right'], ['compact', 'Compact vertical rail'], ['hidden', 'Hidden (keyboard only)']]),
+      sel('tabs.layout', 'Tab layout', 'Changing this never reloads your pages.', [['vertical-left', 'Vertical, left (default)'], ['vertical-right', 'Vertical, right'], ['horizontal', 'On top'], ['compact', 'Compact vertical rail'], ['hidden', 'Hidden (keyboard only)']]),
       sw('ui.sidebar', 'App sidebar', 'A strip down the left with your workspaces and web apps.'),
       sw('tabs.previews', 'Tab preview cards', 'Hover a tab to see its last view. Previews live in memory only.'),
       sw('tabs.highlightRecent', 'Highlight recently used tabs', 'A small dot marks the last two tabs you used.'),

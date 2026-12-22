@@ -40,6 +40,7 @@ public sealed class ProfileData : IDisposable
     {
         var db = SqliteDb.Open(dbPath, Schema.Profile);
         var settings = new SettingsStore(db);
+        settings.RestoreSideTabsOnce();
         var webIndex = Crawl.WebIndex.Open(Path.Combine(Path.GetDirectoryName(dbPath)!, "webindex.db"));
         return new ProfileData(info, db, true, false, settings, new HistoryStore(db), new BookmarkStore(db), new Search.PageIndex(db), webIndex, true, new DownloadStore(db), new SpeedDialStore(db),
             new NoteStore(db), new PermissionStore(db), new AdBlockExceptionStore(db), new CollectionStore(db), new SessionStore(db, settings));
