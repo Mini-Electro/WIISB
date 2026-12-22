@@ -36,7 +36,7 @@ export function Button({ variant = "secondary", size = "md", icon, loading, clas
       disabled={disabled || loading}
       className={cx(
         "inline-flex shrink-0 items-center justify-center rounded-ctl font-semibold t-transition select-none",
-        "disabled:cursor-not-allowed disabled:opacity-50 grow",
+        "disabled:cursor-not-allowed disabled:opacity-50 hover-grow",
         VARIANT[variant],
         SIZE[size],
         className,
@@ -107,7 +107,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cx(
-        "relative h-6 w-11 shrink-0 rounded-full border t-transition grow disabled:opacity-50",
+        "relative h-6 w-11 shrink-0 rounded-full border t-transition hover-grow disabled:opacity-50",
         checked ? "border-transparent bg-accent" : "border-line-strong bg-elevated",
       )}
     >

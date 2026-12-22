@@ -60,23 +60,24 @@ export function EmptyState({ title, children, action, compact }: { title: string
 
 export function StatTile({ icon, label, value, sub }: { icon: ReactNode; label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="panel flex items-start gap-3 p-4">
-      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-ctl bg-accent/15 text-accent2">{icon}</div>
-      <div className="min-w-0">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</div>
-        <div className="display mt-0.5 truncate text-xl font-semibold leading-tight">{value}</div>
-        {sub && <div className="mt-0.5 truncate text-xs text-muted">{sub}</div>}
+    <div className="panel lift relative overflow-hidden p-4">
+      <div aria-hidden className="pointer-events-none absolute -right-3 -top-3 text-accent2 opacity-[0.14] [&>svg]:h-20 [&>svg]:w-20">{icon}</div>
+      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+        <span className="text-accent2 [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
+        {label}
       </div>
+      <div className="display mt-2 truncate text-[26px] font-bold leading-none">{value}</div>
+      {sub && <div className="mt-1.5 truncate text-xs text-muted">{sub}</div>}
     </div>
   );
 }
 
 export function PageHeader({ eyebrow, title, children }: { eyebrow?: string; title: string; children?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
-        <h1 className="display text-[28px] font-bold leading-none">{title}</h1>
+        {eyebrow && <div className="eyebrow mb-2">{eyebrow}</div>}
+        <h1 className="display headline text-[38px] font-extrabold leading-none">{title}</h1>
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>

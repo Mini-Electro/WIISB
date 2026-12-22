@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, Download, Folder, FolderSearch, Globe, MessageCircle, Play, RefreshCw } from "lucide-react";
+import { Boxes, Download, Folder, FolderSearch, Globe, MessageCircle, Paintbrush, Play, RefreshCw } from "lucide-react";
 import { api } from "@/services/api";
 import { pickExecutable } from "@/services/dialogs";
 import { useApp } from "@/stores/appStore";
@@ -7,8 +7,8 @@ import { Badge, Button } from "@/components/ui";
 import { PageHeader } from "@/components/common";
 import type { OtherApp, OtherUpdate } from "@/types";
 
-const FALLBACK_ICON = { chat: MessageCircle, browser: Globe } as const;
-const EXE_NAME = { chat: "WIISB Chat.exe", browser: "WIISBROWSING.exe" } as const;
+const FALLBACK_ICON = { chat: MessageCircle, browser: Globe, paint: Paintbrush } as const;
+const EXE_NAME = { chat: "WIISB Chat.exe", browser: "WIISBROWSING.exe", paint: "WIISBPaint.exe" } as const;
 const SOURCE_TEXT = { installed: "Installed", project: "From the project folder", chosen: "Chosen by you" } as const;
 
 function AppCard({ app, update, onChanged }: { app: OtherApp; update?: OtherUpdate; onChanged: () => void }) {
@@ -226,7 +226,7 @@ export function OtherPage() {
         </div>
       )}
       <p className="mt-8 flex items-center gap-2 text-xs text-muted">
-        <Boxes size={14} /> Only WIISB Chat and WIISBROWSING can be installed or started from here, using the setups that ship with the launcher.
+        <Boxes size={14} /> Only WIISB Chat, WIISBROWSING and WIISB Paint can be installed or started from here, using the setups that ship with the launcher.
       </p>
     </div>
   );

@@ -13,12 +13,8 @@ import {
   History,
   House,
   Info,
-  LayoutGrid,
   LibraryBig,
-  List,
   Minus,
-  PanelLeftClose,
-  PanelLeftOpen,
   Palette,
   Search,
   Settings as SettingsIcon,
@@ -30,8 +26,8 @@ import { useMotionScale, useNow } from "@/hooks/hooks";
 import { THEME_OPTIONS } from "@/utils/theme";
 import { formatClock } from "@/utils/format";
 import type { Page, SortKey } from "@/types";
-import { Logo, Wordmark } from "./common";
-import { Button, IconButton, Segmented, Select, Tooltip, cx } from "./ui";
+import { Logo } from "./common";
+import { Button, IconButton, Tooltip, cx } from "./ui";
 
 /* ------------------------------------------------------------ Window controls */
 export function WindowControls() {
@@ -45,9 +41,9 @@ export function WindowControls() {
     return () => unlisten?.();
   }, []);
   const win = getCurrentWindow();
-  const btn = "grid h-full w-12 place-items-center text-muted t-transition";
+  const btn = "grid h-full w-11 place-items-center text-muted t-transition";
   return (
-    <div className="-mr-3 ml-1 flex h-full">
+    <div className="ml-1 flex h-full">
       <button aria-label="Minimise" className={cx(btn, "wash hover:text-fg")} onClick={() => void win.minimize()}>
         <Minus size={16} />
       </button>
@@ -111,18 +107,7 @@ function ThemeMenu() {
   );
 }
 
-/* --------------------------------------------------------------------- TopBar */
-const TITLES: Record<Page, string> = {
-  home: "Home",
-  library: "Library",
-  recent: "Recently Played",
-  favourites: "Favourites",
-  stats: "Statistics",
-  other: "Other WIISB's",
-  settings: "Settings",
-  game: "Game",
-};
-
+/* --------------------------------------------------------------- Navigation */
 export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: "name", label: "Name" },
   { value: "lastPlayed", label: "Last played" },
@@ -130,17 +115,59 @@ export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: "added", label: "Recently added" },
 ];
 
-export function TopBar() {
+const NAV: { page: Page; label: string; icon: typeof House }[] = [
+  { page: "home", label: "Home", icon: House },
+  { page: "library", label: "Library", icon: LibraryBig },
+  { page: "recent", label: "Recent", icon: History },
+  { page: "favourites", label: "Favourites", icon: Heart },
+  { page: "stats", label: "Statistics", icon: ChartColumn },
+  { page: "other", label: "WIISB's", icon: Boxes },
+];
+
+/** The floating tab strip. The highlight slides from tab to tab; only the current tab needs room for its name
+ *  on a narrow window. "Compact navigation" (Ctrl+B, the old sidebar setting) keeps every tab icon-only. */
+function Tabs() {
+  const page = useApp((s) => s.page);
+  const navigate = useApp((s) => s.navigate);
+  const compact = useApp((s) => s.settings?.sidebarCollapsed ?? false);
+  const scale = useMotionScale();
+  return (
+    <nav aria-label="Main" className="dock flex items-center gap-0.5 p-1">
+      {NAV.map(({ page: p, label, icon: Icon }) => {
+        const active = page === p || (page === "game" && p === "library");
+        const btn = (
+          <button
+            key={p}
+            onClick={() => navigate(p)}
+            aria-current={active ? "page" : undefined}
+            aria-label={label}
+            className={cx("relative flex h-9 items-center gap-2 rounded-full px-3 text-[13px] font-semibold t-transition", active ? "text-onaccent" : "text-muted wash hover:text-fg")}
+          >
+            {active && <motion.span layoutId="nav-pill" transition={{ type: "spring", stiffness: 420, damping: 34, duration: 0.3 * scale }} className="absolute inset-0 rounded-full bg-accent shadow-[0_6px_20px_-6px_var(--c-accent)]" />}
+            <Icon size={17} className="relative" />
+            {!compact && <span className={cx("relative whitespace-nowrap", !active && "hidden xl:inline")}>{label}</span>}
+          </button>
+        );
+        return (
+          <Tooltip key={p} label={label} side="bottom">
+            {btn}
+          </Tooltip>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** A round search button that stretches into a box when you click it, press Ctrl+K, or have typed something. */
+function SearchBox() {
   const page = useApp((s) => s.page);
   const query = useApp((s) => s.query);
   const setQuery = useApp((s) => s.setQuery);
   const navigate = useApp((s) => s.navigate);
-  const goBack = useApp((s) => s.goBack);
-  const settings = useApp((s) => s.settings);
-  const patch = useApp((s) => s.patchSettings);
-  const game = useApp((s) => s.games.find((g) => g.slug === s.gameSlug));
+  const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const showView = page === "library" || page === "favourites";
+  const scale = useMotionScale();
+  const open = focused || !!query;
 
   useEffect(() => {
     const focus = () => {
@@ -152,172 +179,98 @@ export function TopBar() {
   }, []);
 
   return (
-    <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-bg/80 px-5 backdrop-blur">
-      <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
+    <motion.label
+      initial={false}
+      animate={{ width: open ? 232 : 36 }}
+      transition={{ duration: 0.28 * scale, ease: [0.2, 0.8, 0.2, 1] }}
+      className={cx("dock relative flex h-9 shrink-0 cursor-text items-center overflow-hidden", open && "!border-accent/60")}
+      title="Search games (Ctrl+K)"
+    >
+      <Search size={16} className="pointer-events-none absolute left-[9px] text-muted" />
+      <input
+        ref={inputRef}
+        type="search"
+        value={query}
+        placeholder={open ? "Search games" : ""}
+        aria-label="Search games"
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          if (e.target.value && !["library", "favourites", "recent"].includes(page)) navigate("library");
+        }}
+        onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())}
+        className="h-full w-full cursor-pointer bg-transparent pl-9 pr-3 text-[13px] placeholder:text-muted/70 focus:cursor-text focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+      />
+    </motion.label>
+  );
+}
+
+function RunningPill() {
+  const runtime = useApp((s) => s.runtime);
+  const games = useApp((s) => s.games);
+  const navigate = useApp((s) => s.navigate);
+  const running = useMemo(() => Object.values(runtime).find((r) => r.state === "running"), [runtime]);
+  const game = games.find((g) => g.slug === running?.slug);
+  const now = useNow(!!running, 1000);
+  if (!running || !game) return null;
+  return (
+    <button onClick={() => navigate("game", game.slug)} title={`${game.title} is running`} className="dock flex h-9 min-w-0 shrink items-center gap-2 !border-success/40 px-3 text-left grow-sm">
+      <span className="pulse-ring h-2 w-2 shrink-0 rounded-full bg-success" />
+      <span className="hidden max-w-[130px] truncate text-[13px] font-semibold 2xl:block">{game.title}</span>
+      <span className="text-[12px] font-semibold tabular-nums text-success">{running.startedAt ? formatClock(now - running.startedAt) : "…"}</span>
+    </button>
+  );
+}
+
+export function NavBar() {
+  const page = useApp((s) => s.page);
+  const navigate = useApp((s) => s.navigate);
+  const goBack = useApp((s) => s.goBack);
+  const library = useApp((s) => s.library);
+
+  return (
+    <header data-tauri-drag-region className="relative z-30 flex h-16 shrink-0 items-center gap-3 pl-4">
+      <div data-tauri-drag-region className="flex shrink-0 items-center gap-3">
+        <button onClick={() => navigate("home")} aria-label="WIISB Launcher home" className="grid h-10 w-10 place-items-center rounded-2xl hover-grow">
+          <Logo size={34} />
+        </button>
         {page === "game" && (
           <IconButton label="Back (Alt+←)" onClick={goBack}>
             <ArrowLeft size={18} />
           </IconButton>
         )}
-        <h1 data-tauri-drag-region className="display truncate text-[17px] font-semibold tracking-wide">
-          {page === "game" ? (game?.title ?? "Game") : TITLES[page]}
-        </h1>
       </div>
 
-      <div data-tauri-drag-region className="flex-1" />
+      <Tabs />
 
-      {showView && settings && (
-        <>
-          <Select
-            label="Sort by"
-            value={settings.sortBy}
-            options={SORT_OPTIONS}
-            onChange={(v) => void patch({ sortBy: v })}
-            className="!h-9 hidden text-[13px] xl:block"
-          />
-          <Segmented
-            label="View"
-            value={settings.viewMode}
-            onChange={(v) => void patch({ viewMode: v })}
-            options={[
-              { value: "grid", label: <LayoutGrid size={15} />, title: "Grid view" },
-              { value: "list", label: <List size={15} />, title: "List view" },
-            ]}
-          />
-        </>
-      )}
+      <div data-tauri-drag-region className="h-full min-w-2 flex-1" />
 
-      <label className="relative w-60 max-w-[30vw]">
-        <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input
-          ref={inputRef}
-          type="search"
-          value={query}
-          placeholder="Search games  (Ctrl+K)"
-          aria-label="Search games"
-          onChange={(e) => {
-            setQuery(e.target.value);
-            if (e.target.value && !["library", "favourites", "recent"].includes(page)) navigate("library");
-          }}
-          onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())}
-          className="h-9 w-full rounded-ctl border border-line bg-elevated pl-9 pr-3 text-[13px] placeholder:text-muted/70 t-transition hover:border-line-strong focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-        />
-      </label>
-
+      <RunningPill />
+      <SearchBox />
+      <Tooltip label={library?.message ?? (library?.available ? "Library folder reachable" : "Library drive offline")} side="bottom">
+        <span className="grid h-9 w-4 place-items-center" aria-label={library?.available ? "Library online" : "Library drive offline"} role="img">
+          <span className={cx("h-2 w-2 rounded-full", library?.available ? "bg-success" : "bg-danger")} />
+        </span>
+      </Tooltip>
       <ThemeMenu />
       <IconButton label="Settings (Ctrl+,)" active={page === "settings"} onClick={() => navigate("settings")}>
         <SettingsIcon size={18} />
       </IconButton>
-      <WindowControls />
+      <div className="h-11 self-start">
+        <WindowControls />
+      </div>
     </header>
   );
 }
 
-/* -------------------------------------------------------------------- Sidebar */
-const NAV: { page: Page; label: string; icon: typeof House }[] = [
-  { page: "home", label: "Home", icon: House },
-  { page: "library", label: "Library", icon: LibraryBig },
-  { page: "recent", label: "Recently Played", icon: History },
-  { page: "favourites", label: "Favourites", icon: Heart },
-  { page: "stats", label: "Statistics", icon: ChartColumn },
-  { page: "other", label: "Other WIISB's", icon: Boxes },
-  { page: "settings", label: "Settings", icon: SettingsIcon },
-];
-
-export function Sidebar() {
-  const page = useApp((s) => s.page);
-  const navigate = useApp((s) => s.navigate);
-  const collapsed = useApp((s) => s.settings?.sidebarCollapsed ?? false);
-  const patch = useApp((s) => s.patchSettings);
-  const library = useApp((s) => s.library);
-  const runtime = useApp((s) => s.runtime);
-  const games = useApp((s) => s.games);
-  const running = useMemo(() => Object.values(runtime).find((r) => r.state === "running"), [runtime]);
-  const runningGame = games.find((g) => g.slug === running?.slug);
-  const now = useNow(!!running, 1000);
-  const scale = useMotionScale();
-
+/** Two soft lights that drift behind the whole window. Pure CSS, and it stops when animations are off. */
+export function Aurora() {
   return (
-    <motion.aside
-      animate={{ width: collapsed ? 72 : 244 }}
-      transition={{ duration: 0.25 * scale, ease: [0.2, 0.7, 0.2, 1] }}
-      className="relative z-30 flex shrink-0 flex-col border-r border-line bg-surface"
-    >
-      <div data-tauri-drag-region className={cx("flex h-14 items-center gap-3 border-b border-line", collapsed ? "justify-center" : "px-5")}>
-        <Logo size={32} />
-        {!collapsed && <Wordmark />}
-      </div>
-
-      <nav className="flex flex-1 flex-col gap-1 p-3" aria-label="Main">
-        {NAV.filter((n) => n.page !== "settings").map(({ page: p, label, icon: Icon }) => {
-          const active = page === p || (page === "game" && p === "library");
-          const btn = (
-            <button
-              key={p}
-              onClick={() => navigate(p)}
-              aria-current={active ? "page" : undefined}
-              className={cx(
-                "relative flex h-11 w-full items-center gap-3 rounded-ctl text-sm font-semibold t-transition grow-sm",
-                collapsed ? "justify-center" : "px-3.5",
-                active ? "bg-accent/15 text-fg" : "text-muted wash hover:text-fg",
-              )}
-            >
-              {active && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-accent" />}
-              <Icon size={19} className={active ? "text-accent2" : undefined} />
-              {!collapsed && <span>{label}</span>}
-            </button>
-          );
-          return collapsed ? (
-            <Tooltip key={p} label={label} side="right">
-              {btn}
-            </Tooltip>
-          ) : (
-            btn
-          );
-        })}
-      </nav>
-
-      <div className="space-y-2 border-t border-line p-3">
-        {running && runningGame && (
-          <button
-            onClick={() => navigate("game", runningGame.slug)}
-            className={cx("panel-elevated flex w-full items-center gap-2.5 p-2.5 text-left t-transition hover:border-success/50", collapsed && "justify-center")}
-            title={`${runningGame.title} is running`}
-          >
-            <span className="pulse-ring h-2.5 w-2.5 shrink-0 rounded-full bg-success" />
-            {!collapsed && (
-              <span className="min-w-0">
-                <span className="block truncate text-[13px] font-semibold">{runningGame.title}</span>
-                <span className="block text-[11px] text-success">Playing · {running.startedAt ? formatClock(now - running.startedAt) : "…"}</span>
-              </span>
-            )}
-          </button>
-        )}
-
-        <div className={cx("flex items-center gap-2 px-1 text-xs", collapsed ? "justify-center" : "")} title={library?.message ?? "Library folder reachable"}>
-          <span className={cx("h-2 w-2 shrink-0 rounded-full", library?.available ? "bg-success" : "bg-danger")} />
-          {!collapsed && <span className="truncate text-muted">{library?.available ? "Library online" : "Library drive offline"}</span>}
-        </div>
-
-        <div className={cx("flex gap-1", collapsed ? "flex-col items-center" : "items-center")}>
-          {collapsed ? (
-            <Tooltip label="Settings" side="right">
-              <button onClick={() => navigate("settings")} className={cx("grid h-10 w-10 place-items-center rounded-ctl t-transition wash", page === "settings" ? "bg-accent/15 text-accent2" : "text-muted hover:text-fg")} aria-label="Settings">
-                <SettingsIcon size={19} />
-              </button>
-            </Tooltip>
-          ) : (
-            <button onClick={() => navigate("settings")} aria-current={page === "settings" ? "page" : undefined} className={cx("flex h-10 flex-1 items-center gap-3 rounded-ctl px-3.5 text-sm font-semibold t-transition", page === "settings" ? "bg-accent/15 text-fg" : "text-muted wash hover:text-fg")}>
-              <SettingsIcon size={19} className={page === "settings" ? "text-accent2" : undefined} />
-              Settings
-            </button>
-          )}
-          <IconButton label={collapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"} tooltipSide={collapsed ? "right" : "top"} onClick={() => void patch({ sidebarCollapsed: !collapsed })}>
-            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-          </IconButton>
-        </div>
-      </div>
-    </motion.aside>
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      <div className="aurora aurora-a" />
+      <div className="aurora aurora-b" />
+    </div>
   );
 }
 

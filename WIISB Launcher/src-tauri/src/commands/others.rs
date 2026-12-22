@@ -23,13 +23,16 @@ pub(super) struct Def {
     pub(super) install_folder: &'static str,
     /// File name of the app's setup program inside the launcher's `apps` folder.
     pub(super) installer: &'static str,
+    /// A portable app has no setup program: `installer` is a .zip that "Install" unpacks into the per-user programs folder.
+    /// It has no version registered with Windows and no online update source.
+    pub(super) portable: bool,
     /// Where the project's own builds end up, relative to the folder that holds all the WIISB projects.
     project_builds: &'static [&'static [&'static str]],
     /// Where the project leaves its setup program (used when the launcher itself was not packaged with one).
     project_installers: &'static [&'static [&'static str]],
 }
 
-pub(super) const APPS: [Def; 2] = [
+pub(super) const APPS: [Def; 3] = [
     Def {
         id: "chat",
         name: "WIISB Chat",
@@ -38,6 +41,7 @@ pub(super) const APPS: [Def; 2] = [
         uninstall_key: "WIISB Chat",
         install_folder: "WIISB Chat",
         installer: "WIISB-Chat-setup.exe",
+        portable: false,
         project_builds: &[
             &["WIISB Chat", "release", "WIISB Chat.exe"],
             &["WIISB Chat", "apps", "desktop", "src-tauri", "target", "release", "WIISB Chat.exe"],
@@ -52,12 +56,28 @@ pub(super) const APPS: [Def; 2] = [
         uninstall_key: "WIISBROWSING",
         install_folder: "WIISBROWSING",
         installer: "WIISBROWSING-setup.exe",
+        portable: false,
         project_builds: &[
             &["WIISBROWSING", "release", "WIISBROWSING", "WIISBROWSING.exe"],
             &["WIISBROWSING", "publish", "win-x64", "WIISBROWSING.exe"],
             &["WIISBROWSING", "src", "WIISBROWSING.App", "bin", "Release", "net10.0-windows", "win-x64", "WIISBROWSING.exe"],
         ],
         project_installers: &[&["WIISBROWSING", "release", "WIISBROWSING_0.1.0_x64-setup.exe"]],
+    },
+    Def {
+        id: "paint",
+        name: "WIISB Paint",
+        tagline: "Offline drawing and painting, tuned for pen tablets. No account, no ads.",
+        exe: "WIISBPaint.exe",
+        uninstall_key: "WIISB Paint",
+        install_folder: "WIISB Paint",
+        installer: "WIISBPaint-portable.zip",
+        portable: true,
+        project_builds: &[
+            &["WIISB Paint", "dist", "WIISBPaint-portable", "WIISBPaint.exe"],
+            &["WIISB Paint", "build", "Release", "bin", "WIISBPaint.exe"],
+        ],
+        project_installers: &[&["WIISB Paint", "dist", "WIISBPaint-portable.zip"]],
     },
 ];
 
@@ -180,8 +200,49 @@ fn installer_candidates(d: &Def, resource_dir: Option<&Path>) -> Vec<PathBuf> {
     out
 }
 
+/// A setup program must be a real Windows program; a portable app's package must be a real zip ("PK" header).
+fn is_zip_file(p: &Path) -> bool {
+    use std::io::Read;
+    let mut magic = [0u8; 4];
+    std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut magic)).is_ok() && magic == *b"PK\x03\x04"
+}
+
+fn is_valid_installer(d: &Def, p: &Path) -> bool {
+    p.is_file() && if d.portable { is_zip_file(p) } else { is_pe_file(p) }
+}
+
 fn find_installer(d: &Def, resource_dir: Option<&Path>) -> Option<PathBuf> {
-    installer_candidates(d, resource_dir).into_iter().find(|p| p.is_file() && is_pe_file(p))
+    installer_candidates(d, resource_dir).into_iter().find(|p| is_valid_installer(d, p))
+}
+
+/// Where a portable app is unpacked: `%LOCALAPPDATA%\Programs\<folder>`, one of the places `candidates` already looks.
+fn portable_target(d: &Def) -> AppResult<PathBuf> {
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or_else(|| AppError::Invalid("This PC has no per-user programs folder.".into()))?;
+    Ok(local.join("Programs").join(d.install_folder))
+}
+
+/// Unpacks the bundled zip into `target` (per-user, no administrator prompt) and checks the program is there afterwards.
+pub(super) fn unpack_portable(name: &str, exe: &str, zip: &Path, target: &Path) -> AppResult<()> {
+    std::fs::create_dir_all(target)?;
+    let mut command = std::process::Command::new("powershell.exe");
+    // The paths travel as environment variables so nothing in them is ever parsed as script.
+    command
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "Expand-Archive -LiteralPath $env:WIISB_ZIP -DestinationPath $env:WIISB_DEST -Force"])
+        .env("WIISB_ZIP", zip)
+        .env("WIISB_DEST", target);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let status = command.status().map_err(|e| AppError::LaunchFailed(format!("The {name} files could not be unpacked: {}", crate::error::friendly_io(&e))))?;
+    if !status.success() {
+        return Err(AppError::LaunchFailed(format!("The {name} files could not be unpacked. If {name} is open, close it and try again.")));
+    }
+    if !target.join(exe).is_file() {
+        return Err(AppError::NotFound(format!("The {name} package didn't contain {exe}.")));
+    }
+    Ok(())
 }
 
 fn installer_failure(name: &str, code: Option<i32>) -> String {
@@ -289,9 +350,17 @@ pub async fn install_other_app(app: AppHandle, state: State<'_, AppState>, id: S
         .ok_or_else(|| AppError::NotFound(format!("This copy of the launcher doesn't include the {} setup. Reinstall the launcher, or use “Locate…” if {} is already on this PC.", d.name, d.name)))?;
     let guard = InstallGuard::acquire().ok_or_else(|| AppError::AlreadyRunning("Another WIISB app is being installed right now. Wait for it to finish.".into()))?;
     let name = d.name;
+    let exe = d.exe;
+    let target = if d.portable { Some(portable_target(d)?) } else { None };
+    if d.portable && running_exes().iter().any(|n| n.eq_ignore_ascii_case(exe)) {
+        return Err(AppError::AlreadyRunning(format!("{name} is open. Close it, then press Install again.")));
+    }
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
-        run_installer(name, &installer)
+        match target {
+            Some(t) => unpack_portable(name, exe, &installer, &t),
+            None => run_installer(name, &installer),
+        }
     })
     .await
     .map_err(|e| AppError::LaunchFailed(format!("The {name} setup could not be run: {e}")))?;
@@ -392,8 +461,8 @@ mod tests {
 
     #[test]
     fn the_list_is_fixed_and_unknown_ids_are_refused() {
-        assert_eq!(APPS.iter().map(|d| d.id).collect::<Vec<_>>(), ["chat", "browser"]);
-        assert!(def("chat").is_ok() && def("browser").is_ok());
+        assert_eq!(APPS.iter().map(|d| d.id).collect::<Vec<_>>(), ["chat", "browser", "paint"]);
+        assert!(def("chat").is_ok() && def("browser").is_ok() && def("paint").is_ok());
         assert!(def("cmd").is_err() && def("../x").is_err());
     }
 
@@ -403,6 +472,8 @@ mod tests {
         let c = candidates(d, Some(&r"C:\Somewhere\WIISBROWSING.exe".to_string()));
         assert_eq!(c[0], (PathBuf::from(r"C:\Somewhere\WIISBROWSING.exe"), "chosen"));
         assert!(c.iter().all(|(p, _)| p.file_name().unwrap() == "WIISBROWSING.exe"));
+        let paint = candidates(def("paint").unwrap(), None);
+        assert!(paint.iter().all(|(p, _)| p.file_name().unwrap() == "WIISBPaint.exe"));
         let chat = candidates(def("chat").unwrap(), None);
         assert!(chat.iter().all(|(p, _)| p.file_name().unwrap() == "WIISB Chat.exe"));
     }
@@ -450,5 +521,50 @@ mod tests {
         assert_eq!(saved_paths(dir.path()), m);
         std::fs::write(dir.path().join("other-apps.json"), "not json").unwrap();
         assert!(saved_paths(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn a_portable_app_needs_a_real_zip_not_a_program_or_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = def("paint").unwrap();
+        assert!(d.portable && !def("chat").unwrap().portable);
+        let c = installer_candidates(d, Some(dir.path()));
+        assert_eq!(c[0], dir.path().join("apps").join("WIISBPaint-portable.zip"));
+        std::fs::create_dir_all(dir.path().join("apps")).unwrap();
+        std::fs::write(&c[0], "not a zip").unwrap();
+        assert!(find_installer(d, Some(dir.path())).as_ref() != Some(&c[0]));
+        std::fs::write(&c[0], b"PK\x03\x04 pretend").unwrap();
+        assert_eq!(find_installer(d, Some(dir.path())), Some(c[0].clone()));
+    }
+
+    /// Unpacks a real zip made with Windows' own Compress-Archive.
+    #[cfg(windows)]
+    #[test]
+    fn a_portable_zip_is_unpacked_into_the_target_and_missing_program_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("WIISBPaint.exe"), "x").unwrap();
+        std::fs::write(src.join("Qt6Core.dll"), "y").unwrap();
+        let zip = dir.path().join("p.zip");
+        let made = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", "Compress-Archive -Path \"$env:SRC\\*\" -DestinationPath $env:ZIP -Force"])
+            .env("SRC", &src)
+            .env("ZIP", &zip)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let target = dir.path().join("out").join("WIISB Paint");
+        unpack_portable("WIISB Paint", "WIISBPaint.exe", &zip, &target).unwrap();
+        assert!(target.join("WIISBPaint.exe").is_file() && target.join("Qt6Core.dll").is_file());
+        let err = unpack_portable("WIISB Paint", "Other.exe", &zip, &target).unwrap_err();
+        assert!(err.to_string().contains("didn't contain"));
+        assert!(unpack_portable("WIISB Paint", "WIISBPaint.exe", &dir.path().join("missing.zip"), &dir.path().join("t2")).is_err());
+    }
+
+    #[test]
+    fn a_portable_app_reports_no_update_problem_and_refuses_online_updates() {
+        let out = super::super::other_updates::check_for_test("paint");
+        assert!(out.0.is_none() && !out.1, "no message, no update offered");
     }
 }

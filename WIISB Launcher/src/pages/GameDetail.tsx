@@ -106,7 +106,7 @@ export function GameDetailPage() {
     <div>
       {/* Hero */}
       <section className="relative isolate overflow-hidden border-b border-line">
-        <Artwork game={game} variant="hero" ratio="fill" titleSize="lg" className="!absolute inset-0" />
+        <Artwork game={game} variant="hero" ratio="fill" titleSize="lg" className="!absolute inset-0 [&_.art-fallback]:!items-end [&_.art-fallback]:pr-[7%]" />
         <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/70 to-bg/25" />
         <div className="absolute inset-0 bg-gradient-to-r from-bg/80 to-transparent" />
         <div className="relative flex min-h-[320px] flex-col justify-end gap-5 p-[var(--pad)] pt-24">

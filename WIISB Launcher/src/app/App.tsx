@@ -6,7 +6,7 @@ import { api } from "@/services/api";
 import { useMotionScale, useOsReducedMotion } from "@/hooks/hooks";
 import { applyAppearance, rememberBootColour } from "@/utils/theme";
 import { installRipples } from "@/utils/ripple";
-import { Banners, Sidebar, ToastHost, TopBar } from "@/components/shell";
+import { Aurora, Banners, NavBar, ToastHost } from "@/components/shell";
 import { ModalHost } from "@/features/ModalHost";
 import { HomePage } from "@/pages/Home";
 import { LibraryPage, RecentPage } from "@/pages/Library";
@@ -57,10 +57,10 @@ function Pages() {
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={key}
-        initial={{ opacity: 0, y: 10 * scale }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.16 * scale }}
+        initial={{ opacity: 0, y: 18 * scale, scale: 1 - 0.012 * scale }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -10 * scale }}
+        transition={{ duration: 0.22 * scale, ease: [0.2, 0.8, 0.2, 1] }}
         className="min-h-full"
       >
         {page === "home" && <HomePage />}
@@ -133,15 +133,15 @@ export function App() {
   if (!ready || !settings) return null;
 
   return (
-    <div className="flex h-full">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar />
-        <Banners />
-        <main className="min-h-0 flex-1 overflow-y-auto scroll-smooth">
+    <div className="relative isolate flex h-full flex-col">
+      <Aurora />
+      <NavBar />
+      <Banners />
+      <main className="min-h-0 flex-1 overflow-y-auto scroll-smooth">
+        <div className="mx-auto min-h-full w-full max-w-[1680px]">
           <Pages />
-        </main>
-      </div>
+        </div>
+      </main>
       <ModalHost />
       <ToastHost />
     </div>

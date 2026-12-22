@@ -115,7 +115,7 @@ function General() {
       <UpdateCheckRow />
       <ToggleRow k="confirmExit" title="Confirm before exiting" description="Ask first when you close the window. Games you're playing are never closed." />
       <ToggleRow k="restoreWindow" title="Restore previous window position" description="Remember the window's size, position and maximised state." />
-      <SettingRow title="Keyboard shortcuts" description="Ctrl+K search · Ctrl+B sidebar · Ctrl+1…6 pages · Ctrl+, settings · Alt+← back" />
+      <SettingRow title="Keyboard shortcuts" description="Ctrl+K search · Ctrl+B compact navigation · Ctrl+1…6 pages · Ctrl+, settings · Alt+← back" />
     </Section>
   );
 }

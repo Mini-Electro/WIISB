@@ -149,6 +149,9 @@ pub struct OtherUpdate {
 fn check_one(d: &'static Def, repo: Option<&str>) -> OtherUpdate {
     let installed = installed_version(d);
     let mut out = OtherUpdate { id: d.id, installed_version: installed.clone(), latest_version: None, update_available: false, notes: None, message: None };
+    if d.portable {
+        return out; // no published releases to compare with, and nothing to report as a failure
+    }
     let Some(repo) = repo else {
         out.message = Some("This copy of the launcher has no update source built in.".into());
         return out;
@@ -175,6 +178,13 @@ pub async fn check_other_updates() -> Vec<OtherUpdate> {
     .unwrap_or_default()
 }
 
+/// Test hook: (message, update_available) for one app without any network access.
+#[cfg(test)]
+pub fn check_for_test(id: &str) -> (Option<String>, bool) {
+    let o = check_one(def(id).unwrap(), None);
+    (o.message, o.update_available)
+}
+
 fn temp_installer(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join("WIISB-launcher-updates").join(name)
 }
@@ -184,6 +194,9 @@ fn temp_installer(name: &str) -> std::path::PathBuf {
 pub async fn update_other_app(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<OtherApp> {
     let d = def(&id)?;
     let name = d.name;
+    if d.portable {
+        return Err(AppError::Invalid(format!("{name} has no online updates yet. Close it and use “Install on this PC” to refresh it from the copy inside the launcher.")));
+    }
     let repo = repo().ok_or_else(|| AppError::Invalid("This copy of the launcher has no update source built in.".into()))?;
     if running_exes().iter().any(|n| n.eq_ignore_ascii_case(d.exe)) {
         return Err(AppError::AlreadyRunning(format!("{name} is open. Close it, then press Update again.")));

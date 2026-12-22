@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CircleAlert, CircleCheck, CircleHelp, Heart, HardDrive, Plus, RefreshCw } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleHelp, Heart, HardDrive, LayoutGrid, List, Plus, RefreshCw } from "lucide-react";
 import { api } from "@/services/api";
 import { useApp } from "@/stores/appStore";
 import { useLibraryView, useNow } from "@/hooks/hooks";
@@ -8,7 +8,8 @@ import { effectiveDuration } from "@/utils/stats";
 import { formatDateTime, formatDuration, relativeTime } from "@/utils/format";
 import { Artwork, GameCard, GameRow, PlayButton, useGameStats } from "@/components/game";
 import { EmptyState, PageHeader } from "@/components/common";
-import { Badge, Button, Select } from "@/components/ui";
+import { Badge, Button, Segmented, Select } from "@/components/ui";
+import { SORT_OPTIONS } from "@/components/shell";
 import type { LaunchEntry } from "@/types";
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -16,7 +17,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold t-transition grow ${active ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg"}`}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold t-transition hover-grow ${active ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg"}`}
     >
       {children}
     </button>
@@ -27,6 +28,7 @@ export function LibraryPage({ variant }: { variant: "library" | "favourites" }) 
   const fav = variant === "favourites";
   const { games, total } = useLibraryView({ favouritesOnly: fav ? true : undefined });
   const settings = useApp((s) => s.settings)!;
+  const patch = useApp((s) => s.patchSettings);
   const stats = useGameStats();
   const favouritesOnly = useApp((s) => s.favouritesOnly);
   const installedOnly = useApp((s) => s.installedOnly);
@@ -58,6 +60,16 @@ export function LibraryPage({ variant }: { variant: "library" | "favourites" }) 
             <CircleCheck size={13} /> Installed
           </Chip>
         )}
+        <Select label="Sort by" value={settings.sortBy} options={SORT_OPTIONS} onChange={(v) => void patch({ sortBy: v })} className="!h-8 text-[13px]" />
+        <Segmented
+          label="View"
+          value={settings.viewMode}
+          onChange={(v) => void patch({ viewMode: v })}
+          options={[
+            { value: "grid", label: <LayoutGrid size={15} />, title: "Grid view" },
+            { value: "list", label: <List size={15} />, title: "List view" },
+          ]}
+        />
         <Select label="Source" value={source} options={SOURCE_FILTERS} onChange={(v) => setFilters({ sourceFilter: v })} className="!h-8 text-[13px]" />
         <Button size="sm" variant="secondary" icon={<Plus size={14} />} onClick={() => setModal({ type: "addGame" })}>
           Add game
@@ -139,7 +151,7 @@ export function RecentPage() {
           </EmptyState>
         </div>
       ) : (
-        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))" }}>
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(430px, 1fr))" }}>
           {recent.map(({ game, lastPlayedAt }) => (
             <div key={game.slug} className="panel flex items-center gap-4 p-3">
               <Artwork game={game} ratio="poster" titleSize="sm" className="w-16 shrink-0 cursor-pointer rounded-ctl" />

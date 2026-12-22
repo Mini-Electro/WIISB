@@ -72,18 +72,19 @@ export function Artwork({
       ) : (
         <div className="absolute inset-0" style={{ background: placeholderGradient(game.slug, game.title) }}>
           <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "repeating-linear-gradient(135deg, #fff 0 1px, transparent 1px 14px)" }} />
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4">
+          <div className={cx("art-fallback absolute inset-0 flex flex-col items-center justify-center gap-3", titleSize === "sm" ? "p-1" : "p-4")}>
             {iconUrl && (
               <img src={iconUrl} alt="" draggable={false} className={cx("object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,.55)]", titleSize === "sm" ? "h-8 w-8" : titleSize === "lg" ? "h-24 w-24" : "h-16 w-16")} />
             )}
-            <span
+            {!(titleSize === "sm" && iconUrl) && <span
+              aria-hidden={titleSize === "sm"}
               className={cx(
                 "display text-center font-bold leading-[1.05] tracking-wide text-white/90 [text-shadow:0_2px_24px_rgba(0,0,0,.45)] [overflow-wrap:anywhere]",
                 titleSize === "lg" ? "text-5xl" : titleSize === "sm" ? "text-base" : "text-2xl",
               )}
             >
-              {game.title}
-            </span>
+              {titleSize === "sm" ? game.title.slice(0, 1).toUpperCase() : game.title}
+            </span>}
           </div>
         </div>
       )}
@@ -136,8 +137,11 @@ export function PlayButton({ game, size = "md", className }: { game: Game; size?
   if (state === "running") {
     return (
       <div className={cx("flex gap-2", className)}>
-        <Button size={size} variant="success" disabled className={cx(label, "flex-1 !opacity-100")} icon={<span className="pulse-ring h-2.5 w-2.5 rounded-full bg-success" />}>
-          Running{rt?.startedAt ? ` · ${formatClock(now - rt.startedAt)}` : ""}
+        {/* "Running" is spelled out on the large button; smaller ones show the live timer beside the dot */}
+        <Button size={size} variant="success" disabled aria-label={`${game.title} is running`} className={cx("display flex-1 whitespace-nowrap uppercase tabular-nums !opacity-100", size !== "lg" && "!px-2.5")} icon={<span className="pulse-ring h-2.5 w-2.5 shrink-0 rounded-full bg-success" />}>
+          {size === "lg" || !rt?.startedAt ? "Running" : ""}
+          {size === "lg" && rt?.startedAt ? " · " : ""}
+          {rt?.startedAt ? formatClock(now - rt.startedAt) : ""}
         </Button>
         {stop}
       </div>
@@ -209,25 +213,28 @@ export function GameCard({ game, stats, index = 0 }: { game: Game; stats?: GameS
     >
       <Artwork
         game={game}
-        className="card-grow rounded-card border border-line t-transition group-hover:-translate-y-1 group-hover:border-accent/60 group-hover:shadow-glow group-focus-visible:border-accent"
+        className="card-grow shine rounded-card border border-line t-transition group-hover:-translate-y-1.5 group-hover:border-accent/70 group-hover:shadow-glow group-focus-visible:border-accent"
       >
         <div className="on-art absolute left-2.5 top-2.5 z-10">
           <StatusBadge game={game} />
         </div>
         <FavouriteButton game={game} className={cx("absolute right-2.5 top-2.5 z-10", !game.isFavourite && "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")} />
-        <div className="absolute inset-x-0 bottom-0 z-10 translate-y-2 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-3 pt-10 opacity-0 t-transition group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100">
-          <div onClick={(e) => e.stopPropagation()}>
-            <PlayButton game={game} size="md" className="w-full" />
+        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 pt-14 text-white">
+          <div className="display truncate text-[16px] font-bold leading-tight">{game.title}</div>
+          <div className="mt-0.5 truncate text-[11.5px] text-white/70">
+            {game.source !== "catalog" && <span className="font-semibold text-white/90">{SOURCE_LABEL[game.source]} · </span>}
+            {stats && stats.sessionCount > 0 ? `${formatDuration(stats.totalSecs)} played${stats.lastPlayedAt ? ` · ${relativeTime(stats.lastPlayedAt, now)}` : ""}` : "Not played yet"}
+          </div>
+          {/* the button unfolds under the title on hover or keyboard focus */}
+          <div className="grid grid-rows-[0fr] opacity-0 transition-all duration-[calc(240ms*var(--motion))] group-hover:grid-rows-[1fr] group-hover:opacity-100 group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100">
+            <div className="min-h-0 overflow-hidden">
+              <div className="pt-2.5" onClick={(e) => e.stopPropagation()}>
+                <PlayButton game={game} size="md" className="w-full" />
+              </div>
+            </div>
           </div>
         </div>
       </Artwork>
-      <div className="mt-3 px-0.5">
-        <div className="display truncate text-[17px] font-semibold leading-tight">{game.title}</div>
-        <div className="mt-0.5 truncate text-xs text-muted">
-          {game.source !== "catalog" && <span className="font-medium text-accent2">{SOURCE_LABEL[game.source]} · </span>}
-          {stats && stats.sessionCount > 0 ? `${formatDuration(stats.totalSecs)} played${stats.lastPlayedAt ? ` · ${relativeTime(stats.lastPlayedAt, now)}` : ""}` : "Not played yet"}
-        </div>
-      </div>
     </motion.div>
   );
 }
