@@ -8,6 +8,7 @@ public sealed class ProfileData : IDisposable
 {
     private readonly SqliteDb _db;
     private readonly bool _ownsDb;
+    private readonly bool _ownsWebIndex;
 
     public ProfileInfo Info { get; }
     public bool IsPrivate { get; }
@@ -15,6 +16,10 @@ public sealed class ProfileData : IDisposable
     /// <summary>Null in private windows: private visits are never written anywhere.</summary>
     public HistoryStore? History { get; }
     public BookmarkStore Bookmarks { get; }
+    /// <summary>WIISB Search's index of visited pages. Private windows can read their parent's index but never add to it.</summary>
+    public Search.PageIndex PageIndex { get; }
+    /// <summary>WIISB Search's index of the public web, filled by the crawler (its own file, next to browser.db). Private windows share their parent's and only read it.</summary>
+    public Crawl.WebIndex WebIndex { get; }
     public DownloadStore Downloads { get; }
     public SpeedDialStore SpeedDial { get; }
     public NoteStore Notes { get; }
@@ -25,9 +30,9 @@ public sealed class ProfileData : IDisposable
     public SessionStore? Session { get; }
 
     private ProfileData(ProfileInfo info, SqliteDb db, bool ownsDb, bool isPrivate, SettingsStore settings, HistoryStore? history, BookmarkStore bookmarks,
-        DownloadStore downloads, SpeedDialStore speedDial, NoteStore notes, PermissionStore permissions, AdBlockExceptionStore adblock, CollectionStore collections, SessionStore? session)
+        Search.PageIndex pageIndex, Crawl.WebIndex webIndex, bool ownsWebIndex, DownloadStore downloads, SpeedDialStore speedDial, NoteStore notes, PermissionStore permissions, AdBlockExceptionStore adblock, CollectionStore collections, SessionStore? session)
     {
-        Info = info; _db = db; _ownsDb = ownsDb; IsPrivate = isPrivate; Settings = settings; History = history; Bookmarks = bookmarks; Downloads = downloads;
+        Info = info; _db = db; _ownsDb = ownsDb; IsPrivate = isPrivate; Settings = settings; History = history; Bookmarks = bookmarks; PageIndex = pageIndex; WebIndex = webIndex; _ownsWebIndex = ownsWebIndex; Downloads = downloads;
         SpeedDial = speedDial; Notes = notes; Permissions = permissions; AdBlockExceptions = adblock; Collections = collections; Session = session;
     }
 
@@ -35,14 +40,15 @@ public sealed class ProfileData : IDisposable
     {
         var db = SqliteDb.Open(dbPath, Schema.Profile);
         var settings = new SettingsStore(db);
-        return new ProfileData(info, db, true, false, settings, new HistoryStore(db), new BookmarkStore(db), new DownloadStore(db), new SpeedDialStore(db),
+        var webIndex = Crawl.WebIndex.Open(Path.Combine(Path.GetDirectoryName(dbPath)!, "webindex.db"));
+        return new ProfileData(info, db, true, false, settings, new HistoryStore(db), new BookmarkStore(db), new Search.PageIndex(db), webIndex, true, new DownloadStore(db), new SpeedDialStore(db),
             new NoteStore(db), new PermissionStore(db), new AdBlockExceptionStore(db), new CollectionStore(db), new SessionStore(db, settings));
     }
 
     public static ProfileData OpenPrivate(ProfileData parent)
     {
         var temp = SqliteDb.Open(":memory:", Schema.Profile);
-        return new ProfileData(parent.Info, temp, true, true, parent.Settings, null, parent.Bookmarks, new DownloadStore(temp), parent.SpeedDial,
+        return new ProfileData(parent.Info, temp, true, true, parent.Settings, null, parent.Bookmarks, parent.PageIndex, parent.WebIndex, false, new DownloadStore(temp), parent.SpeedDial,
             parent.Notes, new PermissionStore(temp), parent.AdBlockExceptions, parent.Collections, null);
     }
 
@@ -51,12 +57,13 @@ public sealed class ProfileData : IDisposable
         var info = new ProfileInfo("test", name, "#8B5CF6", "test", 0);
         var db = SqliteDb.Open(":memory:", Schema.Profile);
         var settings = new SettingsStore(db);
-        return new ProfileData(info, db, true, false, settings, new HistoryStore(db), new BookmarkStore(db), new DownloadStore(db), new SpeedDialStore(db),
+        return new ProfileData(info, db, true, false, settings, new HistoryStore(db), new BookmarkStore(db), new Search.PageIndex(db), Crawl.WebIndex.OpenInMemory(), true, new DownloadStore(db), new SpeedDialStore(db),
             new NoteStore(db), new PermissionStore(db), new AdBlockExceptionStore(db), new CollectionStore(db), new SessionStore(db, settings));
     }
 
     public void Dispose()
     {
+        if (_ownsWebIndex) WebIndex.Dispose();
         if (_ownsDb) _db.Dispose();
     }
 }

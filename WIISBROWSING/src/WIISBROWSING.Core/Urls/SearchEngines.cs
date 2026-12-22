@@ -6,9 +6,12 @@ public sealed record SearchEngine(string Id, string Name, string Template, strin
 public static class SearchEngines
 {
     public const string Placeholder = "{query}";
+    public const string WiisbId = "wiisb";
 
     public static readonly IReadOnlyList<SearchEngine> BuiltIn = new[]
     {
+        // WIISB Search is the browser's own engine: an internal page that searches the pages you visited, your bookmarks and tabs, and the web.
+        new SearchEngine(WiisbId, "WIISB Search", "wiisb://search?q={query}"),
         new SearchEngine("google", "Google", "https://www.google.com/search?q={query}", "https://suggestqueries.google.com/complete/search?client=firefox&q={query}"),
         new SearchEngine("bing", "Bing", "https://www.bing.com/search?q={query}", "https://api.bing.com/osjson.aspx?query={query}"),
         new SearchEngine("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q={query}", "https://duckduckgo.com/ac/?q={query}&type=list"),
@@ -17,6 +20,8 @@ public static class SearchEngines
     };
 
     public static SearchEngine Default => BuiltIn[0];
+
+    public static bool IsWiisb(SearchEngine e) => e.Id == WiisbId;
 
     public static SearchEngine ById(string? id) => BuiltIn.FirstOrDefault(e => e.Id == id) ?? Default;
 

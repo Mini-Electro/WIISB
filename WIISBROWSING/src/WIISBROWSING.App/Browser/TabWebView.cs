@@ -7,8 +7,10 @@ using Microsoft.Web.WebView2.Wpf;
 using WIISBROWSING.App.Models;
 using WIISBROWSING.App.Services;
 using WIISBROWSING.Core.Commands;
+using WIISBROWSING.Core.Crawl;
 using WIISBROWSING.Core.Data;
 using WIISBROWSING.Core.Privacy;
+using WIISBROWSING.Core.Search;
 using WIISBROWSING.Core.Urls;
 using WIISBROWSING.Core.Util;
 
@@ -246,6 +248,7 @@ public sealed class TabWebView : IDisposable
                 _lastCommittedUrl = core.Source;
                 _host.OnPageCommitted(_tab);
             }
+            _ = IndexPageAsync(core, core.Source);
         }
         else
         {
@@ -253,6 +256,65 @@ public sealed class TabWebView : IDisposable
             if (err is not null) { _tab.Error = err; _tab.Security = SecurityState.Error; }
         }
         _host.OnTabStateChanged(_tab, true);
+    }
+
+    private const string ExtractScript = """
+        (function(){try{
+          if(document.querySelector('input[type=password]'))return null;
+          var r=document.querySelector('meta[name=robots]'); if(r&&/noindex/i.test(r.content))return null;
+          var d=document.querySelector('meta[name=description]');
+          var t=(document.body&&document.body.innerText)||'';
+          var l=[];
+          try{var an=document.querySelectorAll('a[href]');
+            for(var i=0;i<an.length&&l.length<150;i++){
+              var rel=(an[i].getAttribute('rel')||'').toLowerCase();
+              if(/nofollow|ugc|sponsored/.test(rel))continue;
+              var h=an[i].href; if(h&&/^https?:/i.test(h))l.push(h);
+            }}catch(e){}
+          return JSON.stringify({d:d?d.content:'',t:t.slice(0,60000),l:l});
+        }catch(e){return null}})()
+        """;
+
+    /// <summary>
+    /// WIISB Search's own index: after a page has settled, its readable text is stored in this profile's local database, and (only
+    /// while web-index crawling is on) the page's links are queued for the crawler.
+    /// Never for private tabs, never for sign-in/mail/payment pages (<see cref="PageIndex.IsIndexable"/>), never for pages with
+    /// a password box, and only while the settings are on. Nothing is sent anywhere.
+    /// </summary>
+    private async Task IndexPageAsync(CoreWebView2 core, string url)
+    {
+        try
+        {
+            if (_tab.IsPrivate || _tab.IsPanel || _tab.IsInternal || !PageIndex.IsIndexable(url)) return;
+            var settings = _host.Data.Settings;
+            bool keepText = settings.GetBool(SettingKeys.SearchIndexPages), feedCrawler = settings.GetBool(SettingKeys.SearchCrawl);
+            if (!keepText && !feedCrawler) return;
+            await Task.Delay(1800);                        // let single-page apps finish drawing
+            if (_disposed || core.Source != url) return;   // the user already moved on
+            var raw = await core.ExecuteScriptAsync(ExtractScript);
+            if (string.IsNullOrEmpty(raw) || raw == "null") return;
+            var json = System.Text.Json.JsonSerializer.Deserialize<string>(raw);
+            if (string.IsNullOrEmpty(json)) return;
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var desc = doc.RootElement.TryGetProperty("d", out var dEl) ? dEl.GetString() ?? "" : "";
+            var text = doc.RootElement.TryGetProperty("t", out var tEl) ? tEl.GetString() ?? "" : "";
+            var links = new List<string>();
+            if (feedCrawler && doc.RootElement.TryGetProperty("l", out var lEl) && lEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                foreach (var item in lEl.EnumerateArray())
+                    if (item.ValueKind == System.Text.Json.JsonValueKind.String && item.GetString() is { Length: > 0 and < 2000 } link) links.Add(link);
+            var title = core.DocumentTitle;
+            var data = _host.Data;
+            await Task.Run(() =>
+            {
+                if (keepText) data.PageIndex.Upsert(url, title, (desc + " " + text).Trim());
+                if (feedCrawler) CrawlSeeds.FromVisit(data.WebIndex, url, links);
+            });
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException
+                                       or System.Text.Json.JsonException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            // The tab closed or the page was replaced while reading it; a page that can't be read simply isn't indexed.
+        }
     }
 
     /// <summary>Friendly error pages. Certificate problems are left to the engine's own warning page, which lets the user decide.</summary>

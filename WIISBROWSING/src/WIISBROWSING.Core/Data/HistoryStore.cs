@@ -76,6 +76,16 @@ public sealed class HistoryStore
 
     public long Count() => _db.Long("SELECT COUNT(*) FROM history");
 
+    /// <summary>Every address in the history (used to keep WIISB Search's index in step with it).</summary>
+    public IReadOnlySet<string> AllUrls() => _db.Query("SELECT url FROM history", r => r.GetString(0)).ToHashSet();
+
+    public IReadOnlyList<string> UrlsOf(IEnumerable<long> ids)
+    {
+        var urls = new List<string>();
+        foreach (var id in ids) if (_db.String("SELECT url FROM history WHERE id = $id", ("$id", id)) is { } u) urls.Add(u);
+        return urls;
+    }
+
     public void Delete(IEnumerable<long> ids)
     {
         var list = ids.ToList();

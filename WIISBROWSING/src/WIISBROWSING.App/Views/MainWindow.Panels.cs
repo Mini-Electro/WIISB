@@ -134,7 +134,7 @@ public partial class MainWindow
         if (Environment is null) return;
         if (!_panelViews.TryGetValue(key, out var pv))
         {
-            var tab = new BrowserTab { Url = url, IsPrivate = IsPrivate };
+            var tab = new BrowserTab { Url = url, IsPrivate = IsPrivate, IsPanel = true };
             var view = new TabWebView(tab, this);
             pv = new PanelView { Tab = tab, View = view, Title = title, Url = url };
             _panelViews[key] = pv;
@@ -145,22 +145,30 @@ public partial class MainWindow
             catch (Exception ex) { AppLog.Error("panel", ex); _panelViews.Remove(key); PanelWebHost.Children.Remove(view.Control); view.Dispose(); ShowToast("The panel couldn't start."); return; }
             view.Navigate(url);
         }
+        bool wasOpen = _activePanelKey is not null;
         foreach (var other in _panelViews.Values) other.View.Control.Visibility = other == pv ? Visibility.Visible : Visibility.Collapsed;
         _activePanelKey = key;
         PanelTitle.Text = title;
         double w = Math.Clamp(Data.Settings.GetInt(SettingKeys.SidebarPanelWidth, 380), 280, 760);
-        ColPanel.Width = new GridLength(w);
-        ColPanel.MinWidth = 280;
         ColSplitPanel.Width = new GridLength(5);
+        if (wasOpen) { ColPanel.MinWidth = 280; ColPanel.Width = new GridLength(w); }
+        else
+        {
+            ColPanel.MinWidth = 0;   // the minimum would stop the slide from starting at zero
+            Motion.SlideColumn(ColPanel, w, () => ColPanel.MinWidth = 280);
+        }
     }
 
     private void ClosePanel()
     {
         _activePanelKey = null;
-        foreach (var p in _panelViews.Values) p.View.Control.Visibility = Visibility.Collapsed;
         ColPanel.MinWidth = 0;
-        ColPanel.Width = new GridLength(0);
         ColSplitPanel.Width = new GridLength(0);
+        Motion.SlideColumn(ColPanel, 0, () =>
+        {
+            // Only hide the pages once the panel has gone, and only if no other panel was opened meanwhile.
+            if (_activePanelKey is null) foreach (var p in _panelViews.Values) p.View.Control.Visibility = Visibility.Collapsed;
+        }, 200);
     }
 
     private PanelView? ActivePanel => _activePanelKey is not null && _panelViews.TryGetValue(_activePanelKey, out var p) ? p : null;

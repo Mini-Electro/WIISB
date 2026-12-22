@@ -50,6 +50,8 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public double SavedScrollY { get; set; }
     public int ActiveDownloads { get; set; }
     public bool IsPrivate { get; init; }
+    /// <summary>A side-panel page (bookmarks, notes, a sidebar web app). Its pages are never added to the search index.</summary>
+    public bool IsPanel { get; init; }
     /// <summary>True while the page may be using the camera, microphone or screen; such tabs never go to sleep.</summary>
     public bool HasMediaCapture { get; set; }
     public bool IsInternal => UrlClassifier.IsInternal(Url);

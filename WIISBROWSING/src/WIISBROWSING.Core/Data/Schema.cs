@@ -156,5 +156,74 @@ public static class Schema
             position      INTEGER NOT NULL DEFAULT 0
         );
         """,
+        // 2: WIISB Search's own full-text index of the pages this profile visited (never filled by private windows).
+        """
+        CREATE TABLE page_index (
+            id         INTEGER PRIMARY KEY,
+            url        TEXT NOT NULL UNIQUE,
+            title      TEXT NOT NULL DEFAULT '',
+            host       TEXT NOT NULL DEFAULT '',
+            words      INTEGER NOT NULL DEFAULT 0,
+            indexed_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_page_index_time ON page_index(indexed_at DESC);
+        CREATE VIRTUAL TABLE page_fts USING fts5(title, body, host, tokenize = 'porter unicode61 remove_diacritics 2', prefix = '2 3');
+        """,
+    };
+
+    /// <summary>
+    /// WIISB Search's own web index (one file per profile, next to browser.db, so the crawler's frequent writes never block the
+    /// browser's own database). It is derived data: it can be deleted at any time and the browser simply starts a new one.
+    /// </summary>
+    public static readonly IReadOnlyList<string> WebIndex = new[]
+    {
+        """
+        CREATE TABLE crawl_url (
+            id          INTEGER PRIMARY KEY,
+            url         TEXT NOT NULL,
+            norm        TEXT NOT NULL UNIQUE,
+            host        TEXT NOT NULL,
+            depth       INTEGER NOT NULL DEFAULT 0,
+            origin      INTEGER NOT NULL DEFAULT 2,
+            priority    REAL NOT NULL DEFAULT 0,
+            state       INTEGER NOT NULL DEFAULT 0,
+            fails       INTEGER NOT NULL DEFAULT 0,
+            inhosts     INTEGER NOT NULL DEFAULT 0,
+            added_at    INTEGER NOT NULL,
+            fetched_at  INTEGER NOT NULL DEFAULT 0,
+            next_at     INTEGER NOT NULL DEFAULT 0,
+            http_status INTEGER NOT NULL DEFAULT 0,
+            etag        TEXT NOT NULL DEFAULT '',
+            last_mod    TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX idx_crawl_pick ON crawl_url(state, next_at, priority DESC);
+        CREATE INDEX idx_crawl_host ON crawl_url(host);
+
+        CREATE TABLE crawl_link (
+            url_id    INTEGER NOT NULL REFERENCES crawl_url(id) ON DELETE CASCADE,
+            from_host TEXT NOT NULL,
+            PRIMARY KEY (url_id, from_host)
+        ) WITHOUT ROWID;
+
+        CREATE TABLE crawl_host (
+            host          TEXT PRIMARY KEY,
+            robots        TEXT,
+            robots_at     INTEGER NOT NULL DEFAULT 0,
+            blocked_until INTEGER NOT NULL DEFAULT 0
+        ) WITHOUT ROWID;
+
+        CREATE TABLE web_page (
+            id         INTEGER PRIMARY KEY REFERENCES crawl_url(id) ON DELETE CASCADE,
+            title      TEXT NOT NULL DEFAULT '',
+            host       TEXT NOT NULL,
+            words      INTEGER NOT NULL DEFAULT 0,
+            lang       TEXT NOT NULL DEFAULT '',
+            hash       TEXT NOT NULL DEFAULT '',
+            indexed_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_web_page_host ON web_page(host);
+        CREATE INDEX idx_web_page_hash ON web_page(hash);
+        CREATE VIRTUAL TABLE web_fts USING fts5(title, body, host, tokenize = 'porter unicode61 remove_diacritics 2', prefix = '2 3');
+        """,
     };
 }

@@ -23,6 +23,7 @@ public static class Dialogs
         card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
         card.SetResourceReference(UIElement.EffectProperty, "PanelShadow");
         win.Content = card;
+        win.Loaded += (_, _) => Services.Motion.Enter(card, 230, dy: 14, scaleFrom: 0.94);
         win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { win.DialogResult = false; e.Handled = true; } };
         return win;
     }

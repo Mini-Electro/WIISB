@@ -8,7 +8,7 @@
     if (ctx.panel) document.body.classList.add('panel');
     const page = WB.pages[ctx.page];
     if (!page) { root.append(el('div', { class: 'page' }, el('h1', { text: 'Page not found' }))); return; }
-    document.title = ({ newtab: 'New tab', settings: 'Settings', history: 'History', downloads: 'Downloads', bookmarks: 'Bookmarks', themes: 'Themes', performance: 'WIISB Control', profiles: 'Profiles', extensions: 'Extensions', about: 'About', help: 'Help', notes: 'Notes', reader: 'Reader', privacy: 'Privacy', tools: 'Mini tools', error: 'Error' })[ctx.page] || 'WIISBROWSING';
+    document.title = ({ newtab: 'New tab', settings: 'Settings', history: 'History', downloads: 'Downloads', bookmarks: 'Bookmarks', themes: 'Themes', performance: 'WIISB Control', profiles: 'Profiles', extensions: 'Extensions', about: 'About', help: 'Help', notes: 'Notes', reader: 'Reader', privacy: 'Privacy', search: 'Search', tools: 'Mini tools', error: 'Error' })[ctx.page] || 'WIISBROWSING';
     await page(root, ctx);
   } catch (e) {
     clear(root).append(el('div', { class: 'page' }, el('h1', { text: 'Something went wrong' }), el('p', { class: 'muted', text: e.message })));

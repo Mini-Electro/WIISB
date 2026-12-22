@@ -25,6 +25,9 @@ public partial class MainWindow
     private bool _settingAddress;
     private string _typedText = "";
 
+    private bool _starWasOn;
+    private string _starUrl = "";
+
     private sealed record Suggestion(string Kind, string Title, string Subtitle, string Url, string Glyph, BrowserTab? Tab = null);
 
     // ---- toolbar state --------------------------------------------------------------------------------------------------
@@ -58,6 +61,8 @@ public partial class MainWindow
 
         bool bookmarked = BookmarkStore.IsValidUrl(t.Url) && Data.Bookmarks.IsBookmarked(t.Url);
         BookmarkBtn.Content = bookmarked ? "" : "";
+        if (bookmarked && !_starWasOn && _starUrl == t.Url) Motion.Bounce(BookmarkBtn);   // only when this very page was just bookmarked
+        _starWasOn = bookmarked; _starUrl = t.Url;
         BookmarkBtn.Foreground = bookmarked ? (Brush)FindResource("AccentSecondaryBrush") : (Brush)FindResource("TextMutedBrush");
         BookmarkBtn.Visibility = BookmarkStore.IsValidUrl(t.Url) && !t.IsInternal ? Visibility.Visible : Visibility.Collapsed;
         ShieldBtn.Visibility = t.IsInternal ? Visibility.Collapsed : Visibility.Visible;
@@ -142,11 +147,13 @@ public partial class MainWindow
         AddressHint.Visibility = Visibility.Collapsed;
         AddressBox.SelectAll();
         AddressPill.BorderBrush = (Brush)FindResource("AccentPrimaryBrush");
+        Motion.Glow(AddressPill, true);
     }
 
     private void AddressBox_LostKeyboardFocus(object s, KeyboardFocusChangedEventArgs e)
     {
         AddressPill.BorderBrush = (Brush)FindResource("BorderSubtleBrush");
+        Motion.Glow(AddressPill, false);
         // keep the list open while the user clicks a suggestion
         Dispatcher.BeginInvoke(() => { if (!SuggestList.IsMouseOver) { SuggestPopup.IsOpen = false; UpdateToolbar(); } }, DispatcherPriority.Background);
     }
@@ -235,7 +242,9 @@ public partial class MainWindow
         }
         if (SuggestList.Items.Count > 0) SuggestList.SelectedIndex = 0;
         SuggestBorder.Width = Math.Max(360, AddressPill.ActualWidth - 24);
+        bool wasOpen = SuggestPopup.IsOpen;
         SuggestPopup.IsOpen = SuggestList.Items.Count > 0 && AddressBox.IsKeyboardFocused;
+        if (!wasOpen && SuggestPopup.IsOpen) Motion.Enter(SuggestBorder, 190, dy: -8, scaleFrom: 0.97);
     }
 
     private static ControlTemplate SuggestItemTemplate()

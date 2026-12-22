@@ -223,7 +223,12 @@ public partial class MainWindow : IBrowserHost
 
     private void CloseTab_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: BrowserTab tab }) Tabs.Close(tab);
+        if (sender is FrameworkElement { Tag: BrowserTab tab } fe)
+        {
+            // The row folds away first; the tab is closed when it has gone (or at once with Reduce motion).
+            if (FindParent<ListBoxItem>(fe) is { } row) Motion.Collapse(row, () => Tabs.Close(tab));
+            else Tabs.Close(tab);
+        }
         e.Handled = true;
     }
 

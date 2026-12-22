@@ -24,6 +24,10 @@ public static class SettingKeys
     public const string SearchEngine = "search.engine";
     public const string SearchCustom = "search.custom";
     public const string SearchSuggest = "search.suggestions";
+    public const string SearchIndexPages = "search.indexPages";   // WIISB Search: keep a local full-text index of the pages visited
+    public const string SearchUseWeb = "search.useWeb";           // WIISB Search: also ask web sources (Bing results page, Wikipedia)
+    public const string SearchCrawl = "search.crawl";             // WIISB Search: crawl the web in the background to build the browser's own web index (off by default)
+    public const string SearchCrawlMax = "search.crawlMax";       // the most pages the web index may hold
     public const string BookmarkBar = "bookmarks.bar";           // always | newtab | never
     public const string TrackingMode = "privacy.tracking";       // off | balanced | strict
     public const string AdBlockEnabled = "privacy.adblock";
@@ -71,7 +75,11 @@ public sealed class SettingsStore
         [SettingKeys.AutoCluster] = "suggest",
         [SettingKeys.SidebarExpanded] = "false",
         [SettingKeys.SidebarPanelWidth] = "380",
-        [SettingKeys.SearchEngine] = "google",
+        [SettingKeys.SearchEngine] = "wiisb",
+        [SettingKeys.SearchIndexPages] = "true",
+        [SettingKeys.SearchUseWeb] = "true",
+        [SettingKeys.SearchCrawl] = "false",
+        [SettingKeys.SearchCrawlMax] = "10000",
         [SettingKeys.SearchSuggest] = "false",
         [SettingKeys.BookmarkBar] = "newtab",
         [SettingKeys.TrackingMode] = "balanced",

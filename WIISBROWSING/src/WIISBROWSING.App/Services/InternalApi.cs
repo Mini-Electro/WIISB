@@ -45,6 +45,13 @@ public static partial class InternalApi
         }
     }
 
+    /// <summary>The q= parameter of a wiisb://search?q=… address.</summary>
+    private static string QueryOf(string url)
+    {
+        try { return System.Web.HttpUtility.ParseQueryString(new Uri(url).Query)["q"] ?? ""; }
+        catch (UriFormatException) { return ""; }
+    }
+
     private static void Reply(BrowserTab tab, string id, bool ok, object? data, string? error)
     {
         if (string.IsNullOrEmpty(id)) return;
@@ -69,6 +76,7 @@ public static partial class InternalApi
                 {
                     page = Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) ? u.Host : "",
                     panel = tab.Url.Contains("panel=1"),
+                    query = QueryOf(tab.Url),
                     tabId = tab.Id,
                     theme = AppHost.Theme.CssVariables(), dark = AppHost.Theme.Current.IsDark, animated = AppHost.Theme.Current.Animated, themeId = AppHost.Theme.Current.Id,
                     profile = new { name = w.Profile.Name, id = w.Profile.Id, color = w.Profile.Color, isPrivate = w.IsPrivate },
@@ -171,7 +179,17 @@ public static partial class InternalApi
                 var entries = d.History.Query(S(a, "text"), from, to, (int)L(a, "limit", 200), (int)L(a, "offset", 0));
                 return new { entries = entries.Select(e => new { e.Id, e.Url, e.Title, e.VisitCount, e.LastVisit, host = UrlClassifier.HostOf(e.Url) }), isPrivate = false, total = d.History.Count() };
             }
-            case "history.delete": d.History?.Delete(Ids(a, "ids")); return true;
+            case "history.delete":
+            {
+                var ids = Ids(a, "ids");
+                if (d.History is { } hist && !w.IsPrivate)
+                {
+                    // A page you delete from history is also forgotten by WIISB Search.
+                    foreach (var url in hist.UrlsOf(ids)) d.PageIndex.Remove(url);
+                    hist.Delete(ids);
+                }
+                return true;
+            }
             case "history.clearRange":
             {
                 long now = HistoryStore.NowMs();
@@ -182,6 +200,12 @@ public static partial class InternalApi
                     case "today": d.History?.DeleteRange(dayStart, now + 1000); break;
                     case "week": d.History?.DeleteRange(now - 7L * 86_400_000, now + 1000); break;
                     default: d.History?.Clear(); break;
+                }
+                // Whatever history no longer knows about is removed from the search index too.
+                if (d.History is { } h2 && !w.IsPrivate)
+                {
+                    if (h2.Count() == 0) d.PageIndex.Clear();
+                    else d.PageIndex.RemoveWhereNotIn(h2.AllUrls());
                 }
                 return true;
             }
@@ -358,6 +382,7 @@ public static partial class InternalApi
         SettingKeys.SearchCustom, SettingKeys.SearchSuggest, SettingKeys.BookmarkBar, SettingKeys.TrackingMode, SettingKeys.AdBlockEnabled, SettingKeys.DownloadDir,
         SettingKeys.DownloadAsk, SettingKeys.SleepMinutes, SettingKeys.PerfMode, SettingKeys.GamingMode, SettingKeys.MouseGestures, SettingKeys.WallpaperPath,
         SettingKeys.WallpaperBlur, SettingKeys.WallpaperDim, SettingKeys.UserName, SettingKeys.ProxyMode, SettingKeys.ProxyServer,
+        SettingKeys.SearchIndexPages, SettingKeys.SearchUseWeb, SettingKeys.SearchCrawl, SettingKeys.SearchCrawlMax,
     };
 
     private static bool IsKnownKey(string k) => KnownKeys.Contains(k);
@@ -377,7 +402,9 @@ public static partial class InternalApi
             SettingKeys.PerfMode => value is "off" or "balanced" or "aggressive" ? null : "Unknown memory mode.",
             SettingKeys.ProxyMode => value is "system" or "none" or "custom" ? null : "Unknown proxy mode.",
             SettingKeys.ConfirmCloseMany or SettingKeys.ReduceMotion or SettingKeys.TabPreviews or SettingKeys.HighlightRecent or SettingKeys.SearchSuggest
-                or SettingKeys.AdBlockEnabled or SettingKeys.DownloadAsk or SettingKeys.GamingMode or SettingKeys.MouseGestures => Bool(value) ? null : "Expected on or off.",
+                or SettingKeys.AdBlockEnabled or SettingKeys.DownloadAsk or SettingKeys.GamingMode or SettingKeys.MouseGestures
+                or SettingKeys.SearchIndexPages or SettingKeys.SearchUseWeb or SettingKeys.SearchCrawl => Bool(value) ? null : "Expected on or off.",
+            SettingKeys.SearchCrawlMax => IntIn(value, 1000, 100000) ? null : "Choose 1,000 to 100,000 pages.",
             SettingKeys.TabPanelWidth => IntIn(value, 160, 420) ? null : "The tab panel can be 160–420 pixels wide.",
             SettingKeys.SleepMinutes => IntIn(value, 0, 1440) ? null : "Choose 0 (never) to 1440 minutes.",
             SettingKeys.WallpaperBlur => IntIn(value, 0, 30) ? null : "Blur must be 0–30.",

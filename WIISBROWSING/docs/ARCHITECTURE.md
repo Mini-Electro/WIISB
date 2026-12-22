@@ -17,7 +17,8 @@ required capability that was built has a supported API. Where WebView2 can't do 
 
 * **WIISBROWSING.Core** (net10.0, no UI): `Urls` (omnibox classification, search templates), `Data` (SQLite with versioned
   migrations, per-profile stores, profile registry), `Privacy` (ad-block engine), `Themes` (tokens + validation), `Tabs`
-  (cluster suggestions, duplicate detection), `Commands` (registry, fuzzy search, shortcut map). Fully unit-tested.
+  (cluster suggestions, duplicate detection), `Commands` (registry, fuzzy search, shortcut map), `Search` (page index, result ranking), `Crawl` (the web index and its
+  crawler, see below). Unit-tested.
 * **WIISBROWSING.App** (net10.0-windows, WPF):
   * `Views/MainWindow.*` — one window, split by area (Tabs, Toolbar, Panels, Commands, Support); `VerticalTabPanel`,
     `PaletteWindow`, `Dialogs`.
@@ -25,7 +26,8 @@ required capability that was built has a supported API. Where WebView2 can't do 
   * `Services/TabManager` — workspaces, clusters, tabs (stable ids), closed-tab stack, session snapshots; no UI knowledge, so a
     layout change is just a different view of the same collection.
   * `Services/*` — `ThemeManager`, `WebEnvironments`, `DownloadService`, `InternalPages` + `InternalApi` (the wiisb:// bridge),
-    `FaviconCache`, `ReaderMode`, `Speech`, `ResourceMonitor`, `SelfTest`.
+    `FaviconCache`, `ReaderMode`, `Speech`, `ResourceMonitor`, `SelfTest`, `HttpPageFetcher` + `CrawlService` (the crawler's
+    network and background loop).
   * `Assets/internal` — the wiisb:// pages (plain HTML/CSS/JS, embedded in the exe).
 
 ## Data layout (`%LOCALAPPDATA%\WIISBROWSING`)
@@ -33,6 +35,7 @@ required capability that was built has a supported API. Where WebView2 can't do 
 ```
 app.db                       profiles list + app-wide settings (theme, window bounds)
 profiles\p-<id>\browser.db   history, bookmarks, downloads, workspaces/clusters/tabs, notes, permissions, settings
+profiles\p-<id>\webindex.db WIISB Search's own web index: pages the crawler read, its to-do list, robots.txt cache
 profiles\p-<id>\web\         the engine's own data for that profile (cookies, cache, storage)
 private-temp\<guid>\         throw-away data of a private window (deleted on close; swept at next start after a crash)
 cache\favicons               small icon cache (capped)   logs\   adblock\   themes\   backups\
@@ -40,6 +43,20 @@ cache\favicons               small icon cache (capped)   logs\   adblock\   them
 
 SQLite runs in WAL mode; the whole session is saved in one transaction (a failed save leaves the previous session intact —
 unit-tested); migrations take a `.bak-vN` copy first and refuse data from a newer schema.
+
+## WIISB Search's web index
+
+Full details and limits: [CRAWLER.md](CRAWLER.md). The shape of it:
+
+* **`WebIndex`** (Core, SQLite + FTS5) holds pages, the crawl queue and per-site state in its own file, so it can be deleted without
+  touching browsing data. **`Crawler`** does one polite step at a time and knows nothing about the network or the clock: both are
+  injected (`IPageFetcher`, a clock function), which is how the whole crawl is unit-tested against an in-memory web.
+* **`CrawlUrl.TryPrepare`** is the one gate for every address entering the queue; **`IpGuard`** is the one gate for every address
+  the app connects to (applied inside `HttpPageFetcher`'s connect step, after DNS, so DNS tricks and redirects can't reach the
+  user's own network).
+* **`CrawlService`** (App) owns one crawler per open profile; private windows share their parent's service but can neither feed nor
+  clear it. It is idle until `search.crawl` is switched on.
+* Results join the other local sources in `ResultRanker` (reciprocal-rank fusion), so adding a source needs no score tuning.
 
 ## Private windows
 

@@ -51,6 +51,9 @@ install. The solution is `WIISBROWSING.sln`.
   tracking prevention (Off / Balanced / Strict).
 * **Private windows** with a separate throw-away data folder and no history/session store; **profiles** with separate data.
 * **Downloads** with pause/resume/cancel, speed and ETA, Mark-of-the-Web, warnings for programs and scripts.
+* **WIISB Search** — the address bar's default search looks through your history, bookmarks, open tabs and the text of pages you
+  visited, and can build **its own web index** (opt-in, off by default, polite crawler; see [docs/CRAWLER.md](docs/CRAWLER.md)).
+  Bing and Wikipedia are optional extra sources. The own index starts empty and covers only what it has read.
 * **Bookmarks**, history, session restore + crash recovery, import bookmarks from Chrome/Edge/Brave/Opera/Vivaldi/Firefox,
   backup & restore.
 * **15 themes** (14 built in + custom editor with live preview, import/export), animated new-tab backgrounds, wallpaper.
@@ -65,11 +68,12 @@ install. The solution is `WIISBROWSING.sln`.
 | Browser data | `%LOCALAPPDATA%\WIISBROWSING` (profiles, logs, cache) — never in Program Files, never in this folder |
 | Screenshots | `Pictures\WIISBROWSING` |
 | Source | `src\WIISBROWSING.Core` (logic, data, tested) · `src\WIISBROWSING.App` (WPF + WebView2) |
-| Tests | `tests\WIISBROWSING.UnitTests` (102 tests) · `scripts\selftest.ps1` (30 end-to-end checks) |
+| Tests | `tests\WIISBROWSING.UnitTests` (102 tests, plus the web-index tests in `CrawlTests.cs`) · `scripts\selftest.ps1` (30 end-to-end checks) |
 
 ## Verification
 
-* `dotnet test` — 102 unit tests: URL classification, search templates, history/bookmark/session/profile stores (real SQLite),
+* `dotnet test` — 102 unit tests at the last run (the web-index tests in `CrawlTests.cs` were added after it and **have not been
+  run yet**): URL classification, search templates, history/bookmark/session/profile stores (real SQLite),
   private-mode isolation, ad-block rules, themes (validation of imported files), clusters, duplicates, commands and shortcuts.
 * `scripts\selftest.ps1` — launches the real browser with a local web server and checks, by observing the engine: navigation,
   titles/favicons, back/forward/reload, redirects, error pages, a real download (bytes + Mark-of-the-Web), permission prompts,
@@ -95,5 +99,6 @@ The renderer sandbox, site isolation and SmartScreen are left on. Details: docs/
 ## Privacy
 
 No accounts, no telemetry, no hidden requests. Data stays on this PC. The only network requests the app itself makes are ones
-you trigger (search suggestions if you turn them on, downloading filter lists). Private windows do not hide you from websites,
-your network or your internet provider.
+you trigger (search suggestions if you turn them on, downloading filter lists) and, **only if you switch it on**, the web-index
+crawler, which reads public pages in the background with the user agent `WIISBROWSINGBot` (what it reads and how often:
+docs/CRAWLER.md). Private windows do not hide you from websites, your network or your internet provider.

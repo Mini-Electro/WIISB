@@ -415,7 +415,7 @@ public static class SelfTest
         await Check("every internal page loads without script errors", async () =>
         {
             var failures = new List<string>();
-            foreach (var page in new[] { "settings", "history", "downloads", "bookmarks", "themes", "performance", "profiles", "extensions", "about", "help", "notes", "privacy", "tools" })
+            foreach (var page in new[] { "settings", "history", "downloads", "bookmarks", "themes", "performance", "profiles", "extensions", "about", "help", "notes", "privacy", "tools", "search" })
             {
                 var tab = tabs.NewTab("wiisb://" + page, null, true);
                 var loaded = await Until(() => tab.View is { IsReady: true } && !tab.IsLoading && tab.Title.Length > 0, 12000);
@@ -427,7 +427,7 @@ public static class SelfTest
                 if (page is "settings" or "themes" or "performance" or "downloads") await Shot(tab, "10-" + page);
                 tabs.Close(tab);
             }
-            return (failures.Count == 0, failures.Count == 0 ? "13 pages OK" : string.Join("; ", failures));
+            return (failures.Count == 0, failures.Count == 0 ? "14 pages OK" : string.Join("; ", failures));
         });
 
         await Check("settings page changes persist and are validated", async () =>
@@ -605,6 +605,60 @@ public static class SelfTest
                 if (url.Contains("youtube")) await Shot(t, "06-youtube");
             }
             return (ok == sites.Length, $"{ok}/{sites.Length} — " + string.Join("; ", report));
+        });
+
+        await Check("WIISB Search: indexes a visited page, finds it by its text, answers sums, skips sign-in pages", async () =>
+        {
+            const string article = "https://en.wikipedia.org/wiki/Web_browser";
+            await Go(w, article, t => t.Title.Contains("Web browser", StringComparison.OrdinalIgnoreCase), 25000);
+            var indexed = await Until(() => data.PageIndex.Contains(article), 15000);
+
+            // A sign-in page must never reach the index, whatever the setting says.
+            w.NavigateActive("https://accounts.google.com/");
+            await Until(() => tabs.ActiveTab is { IsLoading: false } t && t.Url.Contains("google.com"), 20000);
+            await Task.Delay(3500);
+            var signInSkipped = !data.PageIndex.Contains("https://accounts.google.com/") && data.PageIndex.Search("accounts.google.com").All(h => !h.Url.Contains("accounts.google.com"));
+
+            // Results page, local part: the page is found by words from inside it (not only its title).
+            var tab = tabs.NewTab("wiisb://search?q=" + Uri.EscapeDataString("graphical user interface browsing"), null, true);
+            await Until(() => tab.View is { IsReady: true } && !tab.IsLoading, 12000);
+            var found = await Until(async () => await Js(tab, "document.querySelectorAll('.sr-item .sr-badge.idx').length>0") == "true", 12000);
+            var foundUrl = await Js(tab, "(document.querySelector('.sr-item .sr-title')||{}).href||''");
+
+            // Instant answer.
+            tab.View!.Navigate("wiisb://search?q=" + Uri.EscapeDataString("(2+3)*4/5"));
+            await Until(() => tab.View is { IsReady: true } && !tab.IsLoading, 12000);
+            var calc = "";
+            await Until(async () => (calc = (await Js(tab, "(document.querySelector('.sr-calc-val')||{}).textContent||''")).Trim('"')).Length > 0, 8000);
+
+            // Nothing was typed into the page: odd text must render as text, never as markup.
+            tab.View.Navigate("wiisb://search?q=" + Uri.EscapeDataString("<img src=x onerror=alert(1)> \"quote\" & more"));
+            await Until(() => tab.View is { IsReady: true } && !tab.IsLoading, 12000);
+            await Task.Delay(1500);
+            var injected = await Js(tab, "document.querySelectorAll('.sr-page img[src=\"x\"]').length");
+            var errs = await Js(tab, "JSON.stringify(window.__errs||[])");
+
+            tabs.Close(tab);
+            return (indexed && signInSkipped && found && foundUrl.Contains("Web_browser") && calc == "4" && injected == "0" && errs == "\"[]\"",
+                $"indexed={indexed} (pages in index: {data.PageIndex.Count()}); sign-in page skipped={signInSkipped}; found by body text={found} -> {foundUrl}; (2+3)*4/5 -> “{calc}”; markup injected={injected}; script errors={errs}");
+        });
+
+        await Check("WIISB Search: web results are merged, cleaned of tracking links, and a knowledge card appears (needs internet)", async () =>
+        {
+            var tab = tabs.NewTab("wiisb://search?q=" + Uri.EscapeDataString("rust programming language"), null, true);
+            await Until(() => tab.View is { IsReady: true } && !tab.IsLoading, 12000);
+            // The web part is finished when the "Searching the web" line has gone.
+            var done = await Until(async () => await Js(tab, "document.querySelector('.sr-searching')===null && document.querySelectorAll('.sr-item').length>0") == "true", 35000);
+            await Task.Delay(500);
+            var count = await Js(tab, "document.querySelectorAll('.sr-item').length");
+            var hrefs = await Js(tab, "JSON.stringify([...document.querySelectorAll('.sr-title')].map(a=>a.href))");
+            var tracking = await Js(tab, "[...document.querySelectorAll('.sr-title')].filter(a=>/bing\\.com\\/ck\\/|doubleclick|googleadservices/i.test(a.href)).length");
+            var card = await Js(tab, "(document.querySelector('.sr-card-title')||{}).textContent||''");
+            var notes = await Js(tab, "[...document.querySelectorAll('.sr-note')].map(n=>n.textContent).join(' | ')");
+            await Shot(tab, "11-search");
+            tabs.Close(tab);
+            bool ok = done && int.TryParse(count, out var n) && n >= 3 && tracking == "0";
+            return (ok, $"results={count}; tracking redirects={tracking}; knowledge card=“{card.Trim('"')}”; notes=“{notes.Trim('"')}”; first links={hrefs[..Math.Min(hrefs.Length, 300)]}");
         });
 
         await Check("session snapshot round-trips workspaces, clusters, pins and the active tab", async () =>

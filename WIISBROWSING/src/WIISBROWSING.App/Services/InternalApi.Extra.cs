@@ -119,7 +119,7 @@ public static partial class InternalApi
             case "backup.export": return await ExportBackupAsync(w);
             case "backup.import": return await ImportBackupAsync(w);
 
-            default: throw new ApiException("Unknown command.");
+            default: return await DispatchSearchAsync(w, tab, cmd, a);
         }
     }
 
@@ -189,10 +189,16 @@ public static partial class InternalApi
         return new { results, rules = AppHost.AdBlock.RuleCount, unsupported = AppHost.AdBlock.UnsupportedLines };
     }
 
+    /// <summary>Clearing history also empties the part of the crawler's to-do list that came from browsing (links on pages read, much-visited sites).</summary>
+    private static void ForgetBrowsingQueue(MainWindow w)
+    {
+        if (!w.IsPrivate) w.Data.WebIndex.ClearQueue();
+    }
+
     private static async Task<object> ClearBrowsingDataAsync(MainWindow w, string kind)
     {
         var d = w.Data;
-        if (kind == "history") { d.History?.Clear(); }
+        if (kind == "history") { d.History?.Clear(); ForgetBrowsingQueue(w); }
         var core = ProfileCore(w);
         if (core is null) return new { ok = kind == "history", note = "Open a page first to clear engine data." };
         var kinds = kind switch
@@ -203,7 +209,7 @@ public static partial class InternalApi
             "all" => CoreWebView2BrowsingDataKinds.AllSite | CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage | CoreWebView2BrowsingDataKinds.BrowsingHistory,
             _ => (CoreWebView2BrowsingDataKinds)0,
         };
-        if (kind == "all") d.History?.Clear();
+        if (kind == "all") { d.History?.Clear(); ForgetBrowsingQueue(w); }
         if (kinds != 0) await core.Profile.ClearBrowsingDataAsync(kinds);
         return new { ok = true };
     }

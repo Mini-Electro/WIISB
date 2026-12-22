@@ -11,6 +11,7 @@ namespace WIISBROWSING.App.Services;
 public static class AppHost
 {
     private static readonly Dictionary<string, ProfileData> OpenProfiles = new();
+    private static readonly Dictionary<string, CrawlService> Crawlers = new();     // guarded by the same lock as OpenProfiles
 
     public static AppPaths Paths { get; private set; } = null!;
     public static SqliteDb AppDb { get; private set; } = null!;
@@ -47,15 +48,25 @@ public static class AppHost
             {
                 data = ProfileData.Open(info, Profiles.DbPath(info));
                 OpenProfiles[info.Id] = data;
+                var crawler = new CrawlService(data);     // does nothing until "Build WIISB Search's own web index" is switched on
+                Crawlers[info.Id] = crawler;
+                crawler.Apply();
             }
             return data;
         }
+    }
+
+    /// <summary>The background crawler of an open profile (private windows share their parent profile's), or null.</summary>
+    public static CrawlService? CrawlerFor(string profileId)
+    {
+        lock (OpenProfiles) return Crawlers.GetValueOrDefault(profileId);
     }
 
     public static void CloseProfile(string id)
     {
         lock (OpenProfiles)
         {
+            if (Crawlers.Remove(id, out var crawler)) crawler.Dispose();      // before the data it reads and writes
             if (OpenProfiles.Remove(id, out var data)) data.Dispose();
         }
     }
@@ -93,6 +104,8 @@ public static class AppHost
     public static void Shutdown()
     {
         AppLog.Info("host shutdown: disposing profiles");
+        foreach (var c in Crawlers.Values.ToList()) c.Dispose();
+        Crawlers.Clear();
         foreach (var d in OpenProfiles.Values.ToList()) d.Dispose();
         OpenProfiles.Clear();
         AppDb.Dispose();

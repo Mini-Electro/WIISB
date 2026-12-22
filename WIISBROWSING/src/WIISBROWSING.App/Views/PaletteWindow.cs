@@ -67,6 +67,7 @@ public sealed class PaletteWindow : Window
             _input.Focus();
             _input.CaretIndex = _input.Text.Length;
             Refresh();
+            Services.Motion.Enter(card, 210, dy: -12, scaleFrom: 0.96);
         };
         _input.TextChanged += (_, _) => { hint.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Refresh(); };
         PreviewKeyDown += OnKey;

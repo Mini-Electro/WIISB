@@ -82,7 +82,8 @@ public partial class MainWindow : Window
         Downloads.Failed += msg => ShowToast(msg);
         AppHost.Theme.Changed += _ => PushThemeToInternalPages();
 
-        Loaded += async (_, _) => await InitializeBrowserAsync();
+        ApplyGamingMode();   // also applies the saved "Reduce motion" choice at start-up
+        Loaded += async (_, _) => { Motion.Enter(Root, 420, dy: 14, scaleFrom: 0.985); await InitializeBrowserAsync(); };
         StateChanged += OnWindowStateChanged;
         Closing += OnClosing;
         SourceInitialized += (_, _) => RestoreWindowBounds();
@@ -454,6 +455,7 @@ public partial class MainWindow : Window
         ToastText.Text = message;
         ToastPopup.VerticalOffset = WebArea.ActualHeight / 2 - 80;
         ToastPopup.IsOpen = true;
+        if (ToastPopup.Child is { } toast) Motion.Enter(toast, 260, dy: 16, scaleFrom: 0.9);
         var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         t.Tick += (_, _) => { t.Stop(); ToastPopup.IsOpen = false; };
         t.Start();

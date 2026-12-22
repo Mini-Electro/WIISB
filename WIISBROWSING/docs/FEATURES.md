@@ -63,6 +63,15 @@ the self-test only indirectly or not at all, so *not* proven. **Partial**: works
 | Extensions (unpacked folders) | Built | no Web Store, no auto-update; **not tested with a real extension** |
 | Default-apps registration (installer) | Verified | does not change the default |
 
+## WIISB Search
+
+| Feature | Status | Notes |
+|---|---|---|
+| Own web index: a background crawler that reads public pages and searches them locally ([details](CRAWLER.md)) | **Built; logic unit-tested against a pretend web, never run against the real internet** | **off by default**; opt-in; polite (robots.txt, 4 s per site, one request a second overall); starts only from sites you add, bookmark or visit often; will not help much until it has read a few thousand pages |
+| Crawler safety: public addresses only, checked at connect time; no cookies, no sign-in; pauses with a proxy, Gaming mode or no network | Unit-tested rules (`IpGuard`, `CrawlUrl`) / **Built only** (the connect-time check in `HttpPageFetcher`) | |
+| Search page: "WIISB index" results, filter tab, footer with status, on/off and add-a-site | Built | not rendered by any test |
+| Settings rows: crawl on/off, index size, clear web index | Built | `pages-b.js` previously had a syntax error on one line (fixed) |
+
 ## Not built in 0.1.0
 
 Split-screen browsing · mouse gestures · translation · WIISB Assistant (AI) · cloud sync · VPN · media hub / picture-in-picture
@@ -72,6 +81,9 @@ tray icon · in-app updater (updates are manual: run the new setup) · a passwor
 moving a tab between windows with its history · restoring more than one window per profile · code signing.
 
 ## Known issues / honesty notes
+
+* The web index starts empty and is built only from the sites you point it at, so its results cover little of the web; it does not
+  replace a general search engine yet. It never fetches JavaScript-drawn content.
 
 * Windows 11 snap layouts do not appear on hover over the custom maximize button.
 * The self-test's real-site check needs internet access.
