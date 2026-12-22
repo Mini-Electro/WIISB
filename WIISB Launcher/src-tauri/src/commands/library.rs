@@ -74,6 +74,9 @@ pub async fn scan_library(app: AppHandle, force: bool) -> AppResult<ScanReport> 
         start_art_job(&app, false);
         let mut report = scan?;
         report.detected = detected;
+        // Games the user removed aren't reported as "not found".
+        let removed = st.db.list_hidden_games()?;
+        report.items.retain(|item| !removed.iter().any(|g| g.slug == item.slug));
         Ok(report)
     })
     .await
@@ -272,8 +275,11 @@ pub fn add_custom_game(app: AppHandle, state: State<'_, AppState>, title: String
 
 #[tauri::command]
 pub fn set_game_hidden(app: AppHandle, state: State<'_, AppState>, slug: String, hidden: bool) -> AppResult<()> {
-    ensure_not_active(&state, &slug)?;
     service::set_hidden(&state.db, &slug, hidden)?;
+    // A running game can be removed too: the launcher stops watching it and the game carries on.
+    if hidden {
+        state.supervisor.forget(&slug, crate::database::now());
+    }
     announce_library(&app, &state);
     Ok(())
 }

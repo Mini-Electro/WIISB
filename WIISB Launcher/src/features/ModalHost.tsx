@@ -133,7 +133,7 @@ function ScanModal({ report }: { report: import("@/types").ScanReport }) {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted">Covers are fetched from Steam in the background. Remove anything that isn't a game from its page.</p>
+          <p className="mt-2 text-xs text-muted">Covers are fetched from Steam in the background. Right-click anything that isn't a game to remove it.</p>
         </div>
       )}
       <ul className="divide-y divide-line">

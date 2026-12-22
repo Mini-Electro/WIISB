@@ -8,6 +8,7 @@ import { applyAppearance, rememberBootColour } from "@/utils/theme";
 import { installRipples } from "@/utils/ripple";
 import { Aurora, Banners, NavBar, ToastHost } from "@/components/shell";
 import { ModalHost } from "@/features/ModalHost";
+import { GameMenu } from "@/components/GameMenu";
 import { HomePage } from "@/pages/Home";
 import { LibraryPage, RecentPage } from "@/pages/Library";
 import { StatsPage } from "@/pages/Stats";
@@ -143,6 +144,7 @@ export function App() {
         </div>
       </main>
       <ModalHost />
+      <GameMenu />
       <ToastHost />
     </div>
   );

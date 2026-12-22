@@ -479,6 +479,9 @@ fn link_data_for(d: &Detected) -> LinkData {
 /// * games you linked by hand, hid, or that are running right now are never touched;
 /// * a game already known by title or by its program is not added twice (earlier sources win).
 pub fn apply_detected(db: &Db, found: &[Detected], is_active: &dyn Fn(&str) -> bool) -> AppResult<Vec<DetectedItem>> {
+    // One merge at a time: the startup check and a scan can run together, and both would add the same new game.
+    static MERGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _merge = MERGE.lock().unwrap_or_else(|e| e.into_inner());
     let mut items = Vec::new();
     let all = db.list_all_games()?;
     let mut claimed: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -559,12 +562,9 @@ pub fn add_custom_game(db: &Db, title: &str, exe: &str) -> AppResult<Game> {
     db.get_game(&slug)
 }
 
-/// Remove a game from the library view (it can be restored). The four built-in games stay.
+/// Remove any game from the library view, or bring it back. Nothing on disk is touched.
 pub fn set_hidden(db: &Db, slug: &str, hidden: bool) -> AppResult<()> {
-    let g = db.get_game(slug)?;
-    if g.source == "catalog" && hidden {
-        return Err(AppError::Invalid("The built-in games can't be removed from the library.".into()));
-    }
+    db.get_game(slug)?; // an unknown game is an error, not a silent no-op
     db.set_hidden(slug, hidden)
 }
 
@@ -824,7 +824,22 @@ mod tests {
     }
 
     #[test]
-    fn custom_games_can_be_added_and_removed_but_builtins_stay() {
+    fn two_merges_at_once_add_each_game_only_once() {
+        let db = Db::open_memory();
+        let found: Vec<Detected> = (0..40)
+            .map(|i| detected("steam", &i.to_string(), &format!("Racing Game {i}"), DetectedLaunch::Exe { path: PathBuf::from(format!(r"C:\G\{i}\game.exe")), args: String::new() }, None))
+            .collect();
+        std::thread::scope(|s| {
+            let runs: Vec<_> = (0..4).map(|_| s.spawn(|| apply_detected(&db, &found, &|_| false))).collect();
+            for r in runs {
+                r.join().unwrap().unwrap();
+            }
+        });
+        assert_eq!(db.list_games().unwrap().len(), 4 + 40);
+    }
+
+    #[test]
+    fn custom_games_can_be_added_and_any_game_can_be_removed_and_restored() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_memory();
         let exe = dir.path().join("My Folder").join("cool.exe");
@@ -838,9 +853,13 @@ mod tests {
         let bad = dir.path().join("setup.exe");
         fake_exe(&bad);
         assert!(add_custom_game(&db, "Other", &bad.display().to_string()).is_err(), "installer refused");
-        assert!(set_hidden(&db, "undertale", true).is_err());
         set_hidden(&db, &g.slug, true).unwrap();
         assert_eq!(db.list_games().unwrap().len(), 4);
+        set_hidden(&db, "undertale", true).unwrap();
+        assert_eq!(db.list_games().unwrap().len(), 3);
+        set_hidden(&db, "undertale", false).unwrap();
+        assert_eq!(db.list_games().unwrap().len(), 4);
+        assert!(set_hidden(&db, "no-such-game", true).is_err());
     }
 
     #[test]

@@ -26,7 +26,7 @@ function Spotlight({ picks, now }: { picks: { game: Game; lastPlayedAt: number }
   const { game } = current;
 
   return (
-    <section className="relative isolate overflow-hidden rounded-[calc(var(--radius)*1.8)] border border-line">
+    <section data-game={game.slug} className="relative isolate overflow-hidden rounded-[calc(var(--radius)*1.8)] border border-line">
       <AnimatePresence initial={false}>
         <motion.div
           key={game.slug}
@@ -66,6 +66,7 @@ function Spotlight({ picks, now }: { picks: { game: Game; lastPlayedAt: number }
                 return (
                   <button
                     key={p.game.slug}
+                    data-game={p.game.slug}
                     onClick={() => setChosen(p.game.slug)}
                     aria-pressed={on}
                     aria-label={`Show ${p.game.title}`}
@@ -175,7 +176,7 @@ export function HomePage() {
             {recent.slice(0, 6).map(({ game, lastPlayedAt }) => {
               const last = [...sessions].filter((s) => s.slug === game.slug).sort((a, b) => b.startedAt - a.startedAt)[0];
               return (
-                <li key={game.slug} className="flex items-center gap-3 border-b border-line py-2.5">
+                <li key={game.slug} data-game={game.slug} className="flex items-center gap-3 border-b border-line py-2.5">
                   <Artwork game={game} ratio="square" titleSize="sm" className="h-12 w-12 shrink-0 cursor-pointer rounded-ctl" />
                   <button className="min-w-0 flex-1 text-left" onClick={() => openGame(game.slug)}>
                     <div className="display truncate font-semibold">{game.title}</div>

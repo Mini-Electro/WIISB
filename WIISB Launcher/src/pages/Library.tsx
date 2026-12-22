@@ -137,7 +137,7 @@ export function RecentPage() {
 
   const recent = useMemo(() => recentlyPlayed(games, sessions).filter((r) => matchesQuery(r.game, query)), [games, sessions, query]);
   const feed = useMemo(
-    () => [...sessions].filter((s) => matchesQuery({ slug: s.slug, title: games.find((g) => g.slug === s.slug)?.title ?? s.slug }, query)).sort((a, b) => b.startedAt - a.startedAt).slice(0, 25),
+    () => sessions.filter((s) => games.some((g) => g.slug === s.slug)).filter((s) => matchesQuery({ slug: s.slug, title: games.find((g) => g.slug === s.slug)?.title ?? s.slug }, query)).sort((a, b) => b.startedAt - a.startedAt).slice(0, 25),
     [sessions, games, query],
   );
 
@@ -153,7 +153,7 @@ export function RecentPage() {
       ) : (
         <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(430px, 1fr))" }}>
           {recent.map(({ game, lastPlayedAt }) => (
-            <div key={game.slug} className="panel flex items-center gap-4 p-3">
+            <div key={game.slug} data-game={game.slug} className="panel flex items-center gap-4 p-3">
               <Artwork game={game} ratio="poster" titleSize="sm" className="w-16 shrink-0 cursor-pointer rounded-ctl" />
               <button className="min-w-0 flex-1 text-left" onClick={() => openGame(game.slug)}>
                 <div className="display truncate text-lg font-semibold">{game.title}</div>
@@ -175,7 +175,7 @@ export function RecentPage() {
               {feed.map((s) => {
                 const g = games.find((x) => x.slug === s.slug);
                 return (
-                  <li key={s.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+                  <li key={s.id} data-game={s.slug} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
                     <div className="min-w-0">
                       <div className="truncate font-semibold">{g?.title ?? s.slug}</div>
                       <div className="text-xs text-muted">{formatDateTime(s.startedAt)}</div>
@@ -199,10 +199,10 @@ export function RecentPage() {
             <p className="py-6 text-center text-[13px] text-muted">No launches yet.</p>
           ) : (
             <ul className="divide-y divide-line">
-              {launches.map((l) => {
+              {launches.filter((l) => games.some((g) => g.slug === l.slug)).map((l) => {
                 const o = OUTCOME[l.outcome];
                 return (
-                  <li key={l.id} className="py-2.5 text-[13px]">
+                  <li key={l.id} data-game={l.slug} className="py-2.5 text-[13px]">
                     <div className="flex items-center justify-between gap-3">
                       <span className="truncate font-semibold">{games.find((g) => g.slug === l.slug)?.title ?? l.slug}</span>
                       <Badge tone={o.tone}>

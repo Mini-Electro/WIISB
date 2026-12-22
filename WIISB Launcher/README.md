@@ -13,8 +13,9 @@ licensing or anti-cheat.
   symlinks/junctions and never executes anything.
 - **Detects other games too** (Settings → Library → *Game detection*, on by default): every Steam library folder (real app IDs from
   Steam's own manifests), Epic Games (launch links built from Epic's manifests), Roblox, games with Start Menu shortcuts, and extra
-  game folders inside your library folder. Detection only reads files other launchers already keep. Remove anything that isn't a game
-  from its page — it can be restored in Settings. Add anything it missed with **Add game**.
+  game folders inside your library folder. Detection only reads files other launchers already keep.
+- **Right-click any game** for Play, Force stop, favourite, folder, launch settings, artwork and **Remove from library**. Any game
+  can be removed, including a running one (it keeps running) and the built-in four; restore it in Settings. Add anything it missed with **Add game**.
 - **Whole-PC scan** (*Scan whole PC* in the Library page or Settings → Library): searches every local drive for installed games and
   shows a checklist — nothing is added until you pick it. Games are recognised by how they are built (Unity `_Data` folders, Unreal
   `Binaries\Win64` beside `Content`, GameMaker `data.win`, Godot `.pck`, RPG Maker, Ren'Py, GOG, Steamworks, anti-cheat), not by name,

@@ -68,6 +68,29 @@ export async function unlink(slug: string): Promise<void> {
   }
 }
 
+/** Take a game out of the library (restorable in Settings). Works while it's running; nothing is closed or deleted. */
+export async function removeGame(slug: string): Promise<void> {
+  const game = st().games.find((g) => g.slug === slug);
+  if (!game) return;
+  const running = st().runtime[slug]?.state === "running" || st().runtime[slug]?.state === "launching";
+  try {
+    await api.setGameHidden(slug, true);
+    useApp.setState((s) => {
+      const runtime = { ...s.runtime };
+      delete runtime[slug];
+      return { runtime, games: s.games.filter((g) => g.slug !== slug) };
+    });
+    if (st().page === "game" && st().gameSlug === slug) st().navigate("library");
+    st().toast(
+      "info",
+      `${game.title} removed from your library`,
+      running ? "It's still running — only the launcher let go of it. Restore it in Settings → Library." : "Restore it any time in Settings → Library.",
+    );
+  } catch (e) {
+    st().toast("error", "Couldn't remove it", (e as Error).message);
+  }
+}
+
 export async function reveal(kind: Parameters<typeof api.reveal>[0], slug?: string): Promise<void> {
   try {
     await api.reveal(kind, slug);

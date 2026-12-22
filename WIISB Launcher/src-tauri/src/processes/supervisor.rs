@@ -434,6 +434,24 @@ impl Supervisor {
         }
     }
 
+    /// Stop tracking a game that is being removed from the library. The game itself is left running; the time played so far is
+    /// kept. (Nothing picks it up again: only games shown in the library are looked for.)
+    pub fn forget(&self, slug: &str, at: i64) {
+        let removed = self.entries().remove(slug);
+        let Some(e) = removed else { return };
+        match (e.session_id, e.launch_id) {
+            (Some(session), _) => {
+                let _ = self.db.finish_session(session, at, "completed");
+            }
+            (None, Some(launch)) => {
+                let _ = self.db.update_launch(launch, "unconfirmed", None, Some("removed from the library before the game was confirmed running"));
+            }
+            _ => {}
+        }
+        self.sink.state_changed(&RuntimeSnapshot::idle(slug, None));
+        self.sink.sessions_changed();
+    }
+
     /// Force-stop a game that is launching or running: its own processes (everything found in its
     /// installation folder, plus the program we started) are ended, and the session is closed right away.
     /// Only the game's processes are touched - the caller supplies a game, never a process id.
@@ -880,6 +898,22 @@ mod tests {
         assert!(r.events.0.lock().unwrap().iter().any(|e| e == "Idle"));
         // And it can be launched again straight away.
         assert!(r.sup.launch_at(&r.game, req(), 1_040).is_ok());
+    }
+
+    #[test]
+    fn forgetting_a_removed_game_stops_tracking_but_leaves_it_running() {
+        let r = rig();
+        r.sup.launch_at(&r.game, req(), 1_000).unwrap();
+        r.procs.lock().unwrap().push(ProcInfo { pid: 200, start_time: 1_001 });
+        r.sup.poll(1_004);
+        assert_eq!(r.sup.snapshots()[0].state, RuntimeState::Running);
+
+        r.sup.forget("ultrakill", 1_030);
+        assert!(r.sup.snapshots().is_empty(), "no longer tracked");
+        assert_eq!(r.procs.lock().unwrap().len(), 1, "the game's process was not touched");
+        let s = &r.db.list_sessions(None).unwrap()[0];
+        assert_eq!((s.completion_status.as_str(), s.ended_at), ("completed", Some(1_030)));
+        r.sup.forget("ultrakill", 1_040); // forgetting twice is harmless
     }
 
     #[test]

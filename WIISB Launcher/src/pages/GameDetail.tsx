@@ -9,7 +9,7 @@ import { SOURCE_LABEL } from "@/utils/library";
 import { Artwork, FavouriteButton, PlayButton, StatusBadge } from "@/components/game";
 import { EmptyState } from "@/components/common";
 import { Badge, Button } from "@/components/ui";
-import { chooseArtwork, reveal, resetArtwork, unlink } from "@/features/library";
+import { chooseArtwork, removeGame, reveal, resetArtwork, unlink } from "@/features/library";
 import type { Game } from "@/types";
 
 const METHOD_LABEL = { direct: "Direct executable", platform: "Platform launch link", shortcut: "Windows shortcut" } as const;
@@ -105,7 +105,7 @@ export function GameDetailPage() {
   return (
     <div>
       {/* Hero */}
-      <section className="relative isolate overflow-hidden border-b border-line">
+      <section data-game={game.slug} className="relative isolate overflow-hidden border-b border-line">
         <Artwork game={game} variant="hero" ratio="fill" titleSize="lg" className="!absolute inset-0 [&_.art-fallback]:!items-end [&_.art-fallback]:pr-[7%]" />
         <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/70 to-bg/25" />
         <div className="absolute inset-0 bg-gradient-to-r from-bg/80 to-transparent" />
@@ -141,24 +141,9 @@ export function GameDetailPage() {
               <Button size="sm" variant="secondary" icon={<Link2 size={14} />} onClick={() => setModal({ type: "locate", slug: game.slug })}>{game.installed ? "Change installation" : "Locate installation"}</Button>
               <Button size="sm" variant="ghost" icon={<RefreshCw size={14} />} loading={validating} onClick={async () => { setValidating(true); await refreshGames(); setValidating(false); }}>Validate</Button>
               {game.launchTarget && <Button size="sm" variant="ghost" icon={<Unlink size={14} />} onClick={() => void unlink(game.slug)}>Unlink</Button>}
-              {game.source !== "catalog" && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<EyeOff size={14} />}
-                  onClick={async () => {
-                    try {
-                      await api.setGameHidden(game.slug, true);
-                      toast("info", `${game.title} removed from your library`, "Restore it any time in Settings → Library.");
-                      navigate("library");
-                    } catch (e) {
-                      toast("error", "Couldn't remove it", (e as Error).message);
-                    }
-                  }}
-                >
-                  Remove from library
-                </Button>
-              )}
+              <Button size="sm" variant="ghost" icon={<EyeOff size={14} />} onClick={() => void removeGame(game.slug)}>
+                Remove from library
+              </Button>
             </div>
           </div>
           {game.launchTarget || game.installationPath ? (

@@ -205,6 +205,7 @@ export function GameCard({ game, stats, index = 0 }: { game: Game; stats?: GameS
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35 * scale, delay: Math.min(index * 0.05, 0.3) * scale, ease: [0.2, 0.7, 0.2, 1] }}
       className="group cursor-pointer outline-none"
+      data-game={game.slug}
       role="link"
       tabIndex={0}
       aria-label={game.title}
@@ -246,6 +247,7 @@ export function GameRow({ game, stats }: { game: Game; stats?: GameStats }) {
   const open = () => openGame(game.slug);
   return (
     <div
+      data-game={game.slug}
       role="link"
       tabIndex={0}
       aria-label={game.title}
