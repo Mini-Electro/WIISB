@@ -96,6 +96,22 @@ public static class SelfTest
         catch (Exception) { }
     }
 
+    /// <summary>Renders the window's own chrome (tabs, toolbar, panels) to a file. Web content is a separate surface and stays blank.</summary>
+    private static void ShotWindow(Window w, string name)
+    {
+        try
+        {
+            if (w.Content is not FrameworkElement root || root.ActualWidth < 1) return;
+            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(root);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+            using var file = File.Create(Path.Combine(_out, name + ".png"));
+            png.Save(file);
+        }
+        catch (Exception) { }
+    }
+
     private static async Task Go(MainWindow w, string url, Func<BrowserTab, bool>? until = null, int ms = 15000)
     {
         w.NavigateActive(url);
@@ -361,6 +377,7 @@ public static class SelfTest
             {
                 data.Settings.Set(SettingKeys.TabLayout, layout);
                 await Task.Delay(250);
+                ShotWindow(w, "20-chrome-" + layout);
             }
             var same = ReferenceEquals(view, t.View) && t.Title == title && !t.IsLoading;
             await Shot(t, "03-after-layouts");
@@ -374,11 +391,11 @@ public static class SelfTest
             var c = ((SolidColorBrush)Application.Current.Resources["BackgroundPrimaryBrush"]).Color;
             var (a, r, g, b) = ThemeCatalog.ParseColor(ThemeCatalog.FindBuiltIn("arctic")!.Color(Tokens.BackgroundPrimary));
             var okLight = c == Color.FromArgb(a, r, g, b);
-            AppHost.Theme.Select("midnight");
+            AppHost.Theme.Select(ThemeCatalog.Default.Id);
             await Task.Delay(500);
             var c2 = ((SolidColorBrush)Application.Current.Resources["BackgroundPrimaryBrush"]).Color;
             var (a2, r2, g2, b2) = ThemeCatalog.ParseColor(ThemeCatalog.Default.Color(Tokens.BackgroundPrimary));
-            return (okLight && c2 == Color.FromArgb(a2, r2, g2, b2), $"arctic={okLight} midnight={c2 == Color.FromArgb(a2, r2, g2, b2)}");
+            return (okLight && c2 == Color.FromArgb(a2, r2, g2, b2), $"arctic={okLight} default={c2 == Color.FromArgb(a2, r2, g2, b2)}");
         });
 
         await Check("commands and shortcuts drive real actions", async () =>
@@ -649,6 +666,8 @@ public static class SelfTest
             await Until(() => tab.View is { IsReady: true } && !tab.IsLoading, 12000);
             // The web part is finished when the "Searching the web" line has gone.
             var done = await Until(async () => await Js(tab, "document.querySelector('.sr-searching')===null && document.querySelectorAll('.sr-item').length>0") == "true", 35000);
+            // The fact box loads separately, after the results.
+            await Until(async () => await Js(tab, "document.querySelector('.sr-card-title')!==null") == "true", 8000);
             await Task.Delay(500);
             var count = await Js(tab, "document.querySelectorAll('.sr-item').length");
             var hrefs = await Js(tab, "JSON.stringify([...document.querySelectorAll('.sr-title')].map(a=>a.href))");

@@ -362,6 +362,7 @@ public static partial class InternalApi
         var wallpaper = d.Settings.Get(SettingKeys.WallpaperPath);
         return new
         {
+            offerImport = !w.IsPrivate && !AppHost.AppSettings.GetBool(BrowserImporter.DoneKey) && BrowserImporter.Detect().Count > 0,
             speedDial = d.SpeedDial.List().Select(s => new { s.Id, s.Title, s.Url, host = UrlClassifier.HostOf(s.Url) }),
             topSites = d.History?.TopSites(8).Select(h => new { h.Title, h.Url, host = UrlClassifier.HostOf(h.Url) }) ?? Enumerable.Empty<object>(),
             workspaces = w.Tabs.Workspaces.Select(x => new { x.Id, x.Name, x.Icon, x.Color, active = x.IsActive, tabs = w.Tabs.TabsOf(x.Id).Count() }),
@@ -377,7 +378,7 @@ public static partial class InternalApi
 
     private static readonly HashSet<string> KnownKeys = new()
     {
-        SettingKeys.StartupMode, SettingKeys.StartupUrls, SettingKeys.HomeUrl, SettingKeys.ConfirmCloseMany, SettingKeys.ReduceMotion, SettingKeys.TabLayout,
+        SettingKeys.StartupMode, SettingKeys.StartupUrls, SettingKeys.HomeUrl, SettingKeys.ConfirmCloseMany, SettingKeys.ReduceMotion, SettingKeys.SidebarVisible, SettingKeys.TabLayout,
         SettingKeys.TabPanelWidth, SettingKeys.TabPreviews, SettingKeys.HighlightRecent, SettingKeys.AutoCluster, SettingKeys.ClusterExclude, SettingKeys.SearchEngine,
         SettingKeys.SearchCustom, SettingKeys.SearchSuggest, SettingKeys.BookmarkBar, SettingKeys.TrackingMode, SettingKeys.AdBlockEnabled, SettingKeys.DownloadDir,
         SettingKeys.DownloadAsk, SettingKeys.SleepMinutes, SettingKeys.PerfMode, SettingKeys.GamingMode, SettingKeys.MouseGestures, SettingKeys.WallpaperPath,
@@ -401,7 +402,7 @@ public static partial class InternalApi
             SettingKeys.TrackingMode => value is "off" or "balanced" or "strict" ? null : "Unknown tracking mode.",
             SettingKeys.PerfMode => value is "off" or "balanced" or "aggressive" ? null : "Unknown memory mode.",
             SettingKeys.ProxyMode => value is "system" or "none" or "custom" ? null : "Unknown proxy mode.",
-            SettingKeys.ConfirmCloseMany or SettingKeys.ReduceMotion or SettingKeys.TabPreviews or SettingKeys.HighlightRecent or SettingKeys.SearchSuggest
+            SettingKeys.ConfirmCloseMany or SettingKeys.ReduceMotion or SettingKeys.TabPreviews or SettingKeys.SidebarVisible or SettingKeys.HighlightRecent or SettingKeys.SearchSuggest
                 or SettingKeys.AdBlockEnabled or SettingKeys.DownloadAsk or SettingKeys.GamingMode or SettingKeys.MouseGestures
                 or SettingKeys.SearchIndexPages or SettingKeys.SearchUseWeb or SettingKeys.SearchCrawl => Bool(value) ? null : "Expected on or off.",
             SettingKeys.SearchCrawlMax => IntIn(value, 1000, 100000) ? null : "Choose 1,000 to 100,000 pages.",

@@ -4,6 +4,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:m="clr-namespace:WIISBROWSING.App.Models"
         xmlns:s="clr-namespace:WIISBROWSING.App.Services"
+        xmlns:v="clr-namespace:WIISBROWSING.App.Views"
         Title="WIISBROWSING" Width="1440" Height="900" MinWidth="780" MinHeight="500"
         WindowStyle="None" ResizeMode="CanResize"
         Background="{DynamicResource BackgroundPrimaryBrush}"
@@ -17,6 +18,7 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="B2V"/>
+        <v:NarrowTabConverter x:Key="Narrow"/>
 
         <!-- Container for rows of the vertical list: wires clicks, drag-and-drop and menus. -->
         <Style x:Key="TabRowContainer" TargetType="ListBoxItem" BasedOn="{StaticResource PlainListItem}">
@@ -88,25 +90,13 @@
                     <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="sweep"/></DataTrigger.ExitActions>
                 </DataTrigger>
                 <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
-                    <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/>
-                        <DoubleAnimation Storyboard.TargetName="Close" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/>
-                    </Storyboard></BeginStoryboard></Trigger.EnterActions>
-                    <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/>
-                        <DoubleAnimation Storyboard.TargetName="Close" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/>
-                    </Storyboard></BeginStoryboard></Trigger.ExitActions>
+                    <Setter TargetName="Hover" Property="Opacity" Value="1"/>
+                    <Setter TargetName="Close" Property="Opacity" Value="1"/>
                 </Trigger>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <DataTrigger.EnterActions><BeginStoryboard><Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="Selected" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16"/>
-                        <DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16"/>
-                        <DoubleAnimation Storyboard.TargetName="Close" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16"/>
-                    </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
-                    <DataTrigger.ExitActions><BeginStoryboard><Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="Selected" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"/>
-                        <DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"/>
-                    </Storyboard></BeginStoryboard></DataTrigger.ExitActions>
+                    <Setter TargetName="Selected" Property="Opacity" Value="1"/>
+                    <Setter TargetName="Bar" Property="Opacity" Value="1"/>
+                    <Setter TargetName="Close" Property="Opacity" Value="1"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -148,26 +138,45 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
-        <!-- Horizontal strip: a tab -->
+        <!-- Tabs on top: the selected one is joined to the toolbar below it -->
         <DataTemplate x:Key="StripTemplate" DataType="{x:Type m:BrowserTab}">
-            <Border x:Name="Card" Height="34" MinWidth="44" MaxWidth="220" Width="190" Margin="2,0" CornerRadius="{DynamicResource CornerSmall}" Background="Transparent"
-                    MouseDown="Strip_MouseDown" MouseRightButtonUp="Strip_MouseRightButtonUp" Tag="{Binding}" AllowDrop="True" Drop="Strip_Drop" ToolTip="{Binding DisplayTitle}">
-                <Grid Margin="9,0,3,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <Border x:Name="ClusterLine" Height="2" VerticalAlignment="Bottom" Grid.ColumnSpan="3" Background="{Binding ClusterBrush}" Margin="-6,0" Visibility="Collapsed"/>
-                    <Grid Width="18" Height="18" HorizontalAlignment="Left">
-                        <TextBlock x:Name="Globe" Text="&#xE774;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <Image x:Name="Icon" Source="{Binding Favicon}" Width="16" Height="16"/>
+            <Border x:Name="Card" Height="36" Margin="0,0,2,0" CornerRadius="{DynamicResource CornerTop}" Background="Transparent"
+                    MouseDown="Strip_MouseDown" MouseMove="Row_PreviewMouseMove" MouseRightButtonUp="Strip_MouseRightButtonUp" Tag="{Binding}" AllowDrop="True" Drop="Strip_Drop" ToolTip="{Binding DisplayTitle}">
+                <Grid>
+                    <Border x:Name="ClusterLine" Height="2" VerticalAlignment="Top" Background="{Binding ClusterBrush}" Margin="8,0" Visibility="Collapsed"/>
+                    <Grid x:Name="Content" Margin="10,0,5,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Grid x:Name="IconBox" Width="16" Height="16">
+                            <TextBlock x:Name="Globe" Text="&#xE774;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image x:Name="Icon" Source="{Binding Favicon}" Width="16" Height="16" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <Ellipse x:Name="Busy" Width="16" Height="16" Stroke="{DynamicResource AccentPrimaryBrush}" StrokeThickness="2" StrokeDashArray="5 3" Visibility="Collapsed"/>
+                        </Grid>
+                        <TextBlock x:Name="Title" Grid.Column="1" Text="{Binding DisplayTitle}" Style="{StaticResource BaseText}" FontSize="12.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                        <TextBlock x:Name="Audio" Grid.Column="2" Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource AccentSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,3,0" Visibility="Collapsed"/>
+                        <Button x:Name="Close" Grid.Column="3" Style="{StaticResource IconButton}" Width="22" Height="22" FontSize="8.5" Content="&#xE8BB;" ToolTip="Close tab" Click="CloseTab_Click" Tag="{Binding}"/>
                     </Grid>
-                    <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" Style="{StaticResource BaseText}" VerticalAlignment="Center" Margin="4,0"/>
-                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="22" Height="22" FontSize="9" Content="&#xE8BB;" Click="CloseTab_Click" Tag="{Binding}"/>
                 </Grid>
             </Border>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Favicon}" Value="{x:Null}"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/></DataTrigger>
                 <DataTrigger Binding="{Binding IsClustered}" Value="True"><Setter TargetName="ClusterLine" Property="Visibility" Value="Visible"/></DataTrigger>
-                <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Card" Property="Background" Value="{DynamicResource TabActiveBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsLoading}" Value="True">
+                    <Setter TargetName="Busy" Property="Visibility" Value="Visible"/><Setter TargetName="Icon" Property="Visibility" Value="Hidden"/><Setter TargetName="Globe" Property="Visibility" Value="Hidden"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ShowAudioIcon}" Value="True"><Setter TargetName="Audio" Property="Visibility" Value="Visible"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsMuted}" Value="True"><Setter TargetName="Audio" Property="Text" Value="&#xE74F;"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsSleeping}" Value="True"><Setter TargetName="Content" Property="Opacity" Value="0.55"/></DataTrigger>
+                <DataTrigger Binding="{Binding ActualWidth, ElementName=Card, Converter={StaticResource Narrow}}" Value="True"><Setter TargetName="Close" Property="Visibility" Value="Collapsed"/></DataTrigger>
                 <Trigger SourceName="Card" Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource ToolbarBrush}"/>
+                    <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                    <Setter TargetName="Close" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                    <Setter TargetName="Title" Property="Visibility" Value="Collapsed"/><Setter TargetName="Close" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Audio" Property="Visibility" Value="Collapsed"/><Setter TargetName="Content" Property="Margin" Value="12,0,0,0"/>
+                </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
 
@@ -300,16 +309,16 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- horizontal tab strip -->
+            <!-- tabs on top -->
             <Border Grid.Row="0" x:Name="StripHost" Background="{DynamicResource SidebarBrush}" MouseLeftButtonDown="DragZone_MouseLeftButtonDown" Visibility="Collapsed">
               <Grid x:Name="StripOverlay">
-                <Grid Margin="6,6,150,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <ListBox x:Name="StripList" Style="{StaticResource PlainList}" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden" ItemTemplate="{StaticResource StripTemplate}">
-                        <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
-                        <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
-                    </ListBox>
-                    <Button Grid.Column="1" Style="{StaticResource IconButton}" Content="&#xE710;" FontSize="12" Width="30" Height="30" ToolTip="New tab (Ctrl+T)" Click="NewTab_Click"/>
+                <Grid x:Name="StripArea" Margin="8,8,160,0" Background="Transparent" SizeChanged="StripArea_SizeChanged">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Button x:Name="WorkspaceChip" Style="{StaticResource IconButton}" Width="36" Height="30" Margin="0,0,6,4" FontFamily="Segoe UI Emoji, Segoe UI" FontSize="15" VerticalAlignment="Bottom" Click="WorkspaceChip_Click"/>
+                    <ItemsControl Grid.Column="1" x:Name="StripList" ItemTemplate="{StaticResource StripTemplate}" VerticalAlignment="Bottom" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><v:TabStripPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE710;" FontSize="12" Width="30" Height="30" Margin="4,0,0,4" VerticalAlignment="Bottom" ToolTip="New tab (Ctrl+T)" Click="NewTab_Click"/>
                 </Grid>
               </Grid>
             </Border>
@@ -337,6 +346,7 @@
                                 <TextBlock x:Name="AddressHint" Text="Search or enter address" Style="{StaticResource MutedText}" IsHitTestVisible="False" VerticalAlignment="Center" FontSize="13.5" Visibility="Collapsed"/>
                             </Grid>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,3,0">
+                                <Button x:Name="EngineBtn" Style="{StaticResource GhostButton}" Padding="9,3" Margin="0,0,3,0" FontSize="11.5" Click="Engine_Click" ToolTip="Search engine"/>
                                 <Button x:Name="ZoomBtn" Style="{StaticResource GhostButton}" Padding="8,3" FontSize="11.5" Visibility="Collapsed" Click="ZoomReset_Click" ToolTip="Reset zoom"/>
                                 <Button x:Name="ShieldBtn" Style="{StaticResource IconButton}" Width="32" Height="30" Content="&#xEA18;" FontSize="14" Click="Shield_Click" ToolTip="Ads and trackers"/>
                                 <TextBlock x:Name="ShieldCount" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="-4,0,6,0" IsHitTestVisible="False"/>
@@ -444,8 +454,8 @@
             <ContentControl x:Name="TabPanelSlotRight"/>
         </Border>
         <!-- ============ Floating surfaces (separate windows, so they can sit above web pages) ============ -->
-        <Popup x:Name="DownloadsPopup" PlacementTarget="{Binding ElementName=DownloadsBtn}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" HorizontalOffset="-300">
-            <Border Margin="14" Width="380" MaxHeight="520" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="12" Effect="{DynamicResource PanelShadow}">
+        <Popup x:Name="DownloadsPopup" PlacementTarget="{Binding ElementName=DownloadsBtn}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" HorizontalOffset="-300">
+            <Border Margin="14" Width="380" MaxHeight="520" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="12">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid Margin="2,0,2,8">
@@ -459,26 +469,26 @@
             </Border>
         </Popup>
 
-        <Popup x:Name="SuggestPopup" PlacementTarget="{Binding ElementName=AddressPill}" Placement="Bottom" StaysOpen="True" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-            <Border Margin="12,4,12,14" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="6" Effect="{DynamicResource PanelShadow}" x:Name="SuggestBorder">
+        <Popup x:Name="SuggestPopup" PlacementTarget="{Binding ElementName=AddressPill}" Placement="Bottom" StaysOpen="True" AllowsTransparency="True" Focusable="False">
+            <Border Margin="12,4,12,14" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="6" x:Name="SuggestBorder">
                 <ListBox x:Name="SuggestList" Style="{StaticResource PlainList}" MaxHeight="420" Focusable="False" PreviewMouseLeftButtonUp="SuggestList_MouseUp"/>
             </Border>
         </Popup>
 
-        <Popup x:Name="ShieldPopup" PlacementTarget="{Binding ElementName=ShieldBtn}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" HorizontalOffset="-250">
-            <Border Margin="14" Width="320" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="16" Effect="{DynamicResource PanelShadow}">
+        <Popup x:Name="ShieldPopup" PlacementTarget="{Binding ElementName=ShieldBtn}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" HorizontalOffset="-250">
+            <Border Margin="14" Width="320" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="16">
                 <StackPanel x:Name="ShieldContent"/>
             </Border>
         </Popup>
 
-        <Popup x:Name="SecurityPopup" PlacementTarget="{Binding ElementName=SecurityBtn}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-            <Border Margin="14" Width="340" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="16" Effect="{DynamicResource PanelShadow}">
+        <Popup x:Name="SecurityPopup" PlacementTarget="{Binding ElementName=SecurityBtn}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+            <Border Margin="14" Width="340" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="16">
                 <StackPanel x:Name="SecurityContent"/>
             </Border>
         </Popup>
 
-        <Popup x:Name="ToastPopup" PlacementTarget="{Binding ElementName=WebArea}" Placement="Center" AllowsTransparency="True" StaysOpen="True" Focusable="False" IsHitTestVisible="False" PopupAnimation="Fade">
-            <Border Margin="16" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1" Padding="16,10" Effect="{DynamicResource PanelShadow}" MaxWidth="560">
+        <Popup x:Name="ToastPopup" PlacementTarget="{Binding ElementName=WebArea}" Placement="Center" AllowsTransparency="True" StaysOpen="True" Focusable="False" IsHitTestVisible="False">
+            <Border Margin="16" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1" Padding="16,10" MaxWidth="560">
                 <TextBlock x:Name="ToastText" Style="{StaticResource BaseText}" TextWrapping="Wrap"/>
             </Border>
         </Popup>

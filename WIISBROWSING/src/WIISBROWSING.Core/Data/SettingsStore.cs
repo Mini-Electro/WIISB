@@ -20,6 +20,7 @@ public static class SettingKeys
     public const string ClusterExclude = "tabs.clusterExclude";  // JSON string[] of domains
     public const string SidebarApps = "sidebar.apps";            // JSON SidebarApp[]
     public const string SidebarExpanded = "sidebar.expanded";
+    public const string SidebarVisible = "ui.sidebar";           // the strip of workspaces and web apps down the left side
     public const string SidebarPanelWidth = "sidebar.panelWidth";
     public const string SearchEngine = "search.engine";
     public const string SearchCustom = "search.custom";
@@ -66,14 +67,15 @@ public sealed class SettingsStore
         [SettingKeys.StartupMode] = "restore",
         [SettingKeys.HomeUrl] = "wiisb://newtab",
         [SettingKeys.ConfirmCloseMany] = "true",
-        [SettingKeys.ThemeId] = "midnight",
+        [SettingKeys.ThemeId] = "graphite",
         [SettingKeys.ReduceMotion] = "false",
-        [SettingKeys.TabLayout] = "vertical-left",
+        [SettingKeys.TabLayout] = "horizontal",
         [SettingKeys.TabPanelWidth] = "236",
-        [SettingKeys.TabPreviews] = "true",
+        [SettingKeys.TabPreviews] = "false",
         [SettingKeys.HighlightRecent] = "true",
         [SettingKeys.AutoCluster] = "suggest",
         [SettingKeys.SidebarExpanded] = "false",
+        [SettingKeys.SidebarVisible] = "false",
         [SettingKeys.SidebarPanelWidth] = "380",
         [SettingKeys.SearchEngine] = "wiisb",
         [SettingKeys.SearchIndexPages] = "true",
@@ -85,7 +87,7 @@ public sealed class SettingsStore
         [SettingKeys.TrackingMode] = "balanced",
         [SettingKeys.AdBlockEnabled] = "true",
         [SettingKeys.DownloadAsk] = "false",
-        [SettingKeys.SleepMinutes] = "30",
+        [SettingKeys.SleepMinutes] = "15",
         [SettingKeys.PerfMode] = "balanced",
         [SettingKeys.GamingMode] = "false",
         [SettingKeys.MouseGestures] = "false",

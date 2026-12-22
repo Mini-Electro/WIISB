@@ -90,6 +90,64 @@ public sealed partial class BookmarkStore
         Changed?.Invoke();
     }
 
+    // ---- import from another browser -----------------------------------------------------------------
+
+    /// <summary>
+    /// Adds another browser's bookmarks under a folder called <paramref name="folderName"/>, keeping their folders. Addresses that
+    /// are already bookmarked are left out, so importing twice doesn't double everything.
+    /// </summary>
+    public (int Added, int Skipped) ImportTree(string folderName, IReadOnlyList<Import.ImportedNode> nodes)
+    {
+        var known = _db.Query("SELECT url FROM bookmarks", r => r.GetString(0)).ToHashSet(StringComparer.Ordinal);
+        int added = 0, skipped = 0;
+
+        // Work out what is new first, so no empty folders are made.
+        List<Import.ImportedNode> Fresh(IReadOnlyList<Import.ImportedNode> list)
+        {
+            var keep = new List<Import.ImportedNode>();
+            foreach (var n in list)
+            {
+                if (n.Url is null)
+                {
+                    var inner = Fresh(n.Children);
+                    if (inner.Count > 0) keep.Add(n with { Children = inner });
+                }
+                else if (Import.BrowserImport.IsWeb(n.Url) && known.Add(n.Url)) keep.Add(n);
+                else skipped++;
+            }
+            return keep;
+        }
+        var fresh = Fresh(nodes);
+        if (fresh.Count == 0) return (0, skipped);
+
+        var existing = Folders(null).FirstOrDefault(f => f.Name == folderName);
+        _db.Transaction(tx =>
+        {
+            long Folder(string name, long? parent)
+            {
+                tx.Exec("INSERT INTO bookmark_folders(parent_id, name, position) SELECT $p, $n, COALESCE(MAX(position), -1) + 1 FROM bookmark_folders WHERE parent_id IS $p",
+                    ("$p", parent), ("$n", name));
+                return tx.LastInsertId();
+            }
+            void Write(IReadOnlyList<Import.ImportedNode> list, long folder)
+            {
+                foreach (var n in list)
+                {
+                    if (n.Url is null) Write(n.Children, Folder(n.Name, folder));
+                    else
+                    {
+                        tx.Exec("INSERT INTO bookmarks(folder_id, url, title, position, created_at) SELECT $f, $u, $t, COALESCE(MAX(position), -1) + 1, $c FROM bookmarks WHERE folder_id IS $f",
+                            ("$f", folder), ("$u", n.Url), ("$t", string.IsNullOrWhiteSpace(n.Name) ? n.Url : n.Name.Trim()), ("$c", HistoryStore.NowMs()));
+                        added++;
+                    }
+                }
+            }
+            Write(fresh, existing?.Id ?? Folder(folderName, null));
+        });
+        Changed?.Invoke();
+        return (added, skipped);
+    }
+
     // ---- Netscape bookmark HTML (the format every browser exports) ------------------------------------
 
     public string ExportHtml()

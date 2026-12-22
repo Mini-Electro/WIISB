@@ -1,11 +1,12 @@
 # WIISBROWSING
 
-A real Windows web browser: a native WPF application on the Chromium engine (Microsoft Edge WebView2), with Opera-style
-vertical tabs, a workspace sidebar, tab clusters, a command bar, sleeping tabs, ad blocking, private windows and profiles.
+A real Windows web browser: a native WPF application on the Chromium engine (Microsoft Edge WebView2), with its own search
+page (WIISB Search), tabs on top or down the side, workspaces, tab clusters, a command bar, sleeping tabs, ad blocking,
+import from other browsers, private windows and profiles.
 
 > Your internet. Reimagined.
 
-This is **version 0.1.0 — a first milestone**. Everything marked *works* below was observed running in the real browser
+This is **version 0.2.0**. Everything marked *works* below was observed running in the real browser
 (see [Verification](#verification)). What is **not** built yet is listed plainly in [docs/FEATURES.md](docs/FEATURES.md) —
 nothing there is faked.
 
@@ -38,8 +39,8 @@ install. The solution is `WIISBROWSING.sln`.
 ## What it has
 
 * **Real browsing** — HTML5/CSS/JS, HTTPS, cookies, IndexedDB, WebSockets, WebAssembly, video/audio, uploads, DevTools (F12).
-* **Vertical tabs (default)** — resizable panel, compact rail, left/right, or classic horizontal; hidden strip with keyboard
-  navigation. Switching layouts never reloads a page.
+* **Tabs on top (default)** or down the side — resizable panel, compact rail, left/right, or hidden with keyboard
+  navigation. Switching layouts never reloads a page. The app sidebar is off by default (menu → *Show app sidebar*).
 * **Workspaces** (General, Gaming, Development, Study, Entertainment — all editable) and **WIISB Clusters** (manual groups,
   colours, emoji, collapse; local rule-based suggestions, never sent anywhere). Pinned tabs, tab markers, duplicate finder,
   recently-closed tabs, hover preview cards, tab search across windows (Ctrl+Shift+A).
@@ -54,9 +55,10 @@ install. The solution is `WIISBROWSING.sln`.
 * **WIISB Search** — the address bar's default search looks through your history, bookmarks, open tabs and the text of pages you
   visited, and can build **its own web index** (opt-in, off by default, polite crawler; see [docs/CRAWLER.md](docs/CRAWLER.md)).
   Bing and Wikipedia are optional extra sources. The own index starts empty and covers only what it has read.
-* **Bookmarks**, history, session restore + crash recovery, import bookmarks from Chrome/Edge/Brave/Opera/Vivaldi/Firefox,
-  backup & restore.
-* **15 themes** (14 built in + custom editor with live preview, import/export), animated new-tab backgrounds, wallpaper.
+* **Bookmarks**, history, session restore + crash recovery, backup & restore.
+* **Import from other browsers** (menu → *Import from another browser*, or `wiisb://import/`): bookmarks and history from every
+  profile of Chrome, Edge, Brave, Vivaldi, Chromium, Opera, Opera GX and Firefox. Passwords and cookies are **not** imported.
+* **15 themes** (14 built in + custom editor with live preview, import/export), wallpaper.
 * New-tab page with Speed Dial, workspace shortcuts, onboarding; reader mode, read aloud, notes (Markdown), screenshots,
   find, print/PDF, mini tools; sidebar web apps in side panels; unpacked-extension support (limited, see docs).
 
@@ -68,7 +70,7 @@ install. The solution is `WIISBROWSING.sln`.
 | Browser data | `%LOCALAPPDATA%\WIISBROWSING` (profiles, logs, cache) — never in Program Files, never in this folder |
 | Screenshots | `Pictures\WIISBROWSING` |
 | Source | `src\WIISBROWSING.Core` (logic, data, tested) · `src\WIISBROWSING.App` (WPF + WebView2) |
-| Tests | `tests\WIISBROWSING.UnitTests` (102 tests, plus the web-index tests in `CrawlTests.cs`) · `scripts\selftest.ps1` (30 end-to-end checks) |
+| Tests | `tests\WIISBROWSING.UnitTests` (339 tests) · `scripts\selftest.ps1` (36 end-to-end checks) |
 
 ## Verification
 

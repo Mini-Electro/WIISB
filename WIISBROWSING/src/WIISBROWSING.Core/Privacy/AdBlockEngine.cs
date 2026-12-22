@@ -94,6 +94,26 @@ public sealed class AdBlockEngine
         return true;
     }
 
+    /// <summary>Above this many domains, one address pattern per domain costs more than it saves.</summary>
+    public const int MaxPatternDomains = 400;
+
+    /// <summary>
+    /// The address patterns the engine has to tell the browser about. Only requests that match one of them are held up while the
+    /// browser decides; everything else loads straight away. Returns null when there are too many rules to list one by one.
+    /// </summary>
+    public IReadOnlyList<string>? RequestPatterns()
+    {
+        var blocked = _blocked;
+        if (blocked.Count > MaxPatternDomains) return null;
+        var patterns = new List<string>(blocked.Count * 2);
+        foreach (var domain in blocked)
+        {
+            patterns.Add("*://" + domain + "/*");
+            patterns.Add("*://*." + domain + "/*");
+        }
+        return patterns;
+    }
+
     public void SetSiteException(string pageHost, bool exempt)
     {
         if (string.IsNullOrEmpty(pageHost)) return;

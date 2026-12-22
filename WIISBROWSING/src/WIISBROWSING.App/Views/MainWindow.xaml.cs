@@ -83,7 +83,7 @@ public partial class MainWindow : Window
         AppHost.Theme.Changed += _ => PushThemeToInternalPages();
 
         ApplyGamingMode();   // also applies the saved "Reduce motion" choice at start-up
-        Loaded += async (_, _) => { Motion.Enter(Root, 420, dy: 14, scaleFrom: 0.985); await InitializeBrowserAsync(); };
+        Loaded += async (_, _) => await InitializeBrowserAsync();
         StateChanged += OnWindowStateChanged;
         Closing += OnClosing;
         SourceInitialized += (_, _) => RestoreWindowBounds();
@@ -159,8 +159,9 @@ public partial class MainWindow : Window
         }
         else if (Tabs.ActiveTab is null && Tabs.AllTabs.Count > 0) Tabs.Activate(Tabs.TabsOf(Tabs.ActiveWorkspace.Id).FirstOrDefault() ?? Tabs.AllTabs[0]);
 
-        _tabPanel.SetWorkspace(Tabs.ActiveWorkspace.Icon, Tabs.ActiveWorkspace.Name);
+        ShowWorkspace();
         FocusAddressBarIfNewTab();
+        PrimeSpareSoon(1500);
         AppLog.Info($"window ready: profile={Profile.Name} private={IsPrivate} tabs={Tabs.AllTabs.Count}");
         if (AppHost.SelfTestDir is { } dir && !IsPrivate && !_selfTestStarted) { _selfTestStarted = true; _ = SelfTest.RunAsync(this, dir); }
     }
@@ -203,6 +204,9 @@ public partial class MainWindow : Window
             default: left = TabPanelWidth; TabPanelSlotLeft.Content = _tabPanel; break;
         }
         if (_chromeHidden) { left = 0; right = 0; }
+        bool sidebar = !_chromeHidden && Data.Settings.GetBool(SettingKeys.SidebarVisible);
+        ColSidebar.Width = new GridLength(sidebar ? 56 : 0);
+        SidebarBorder.Visibility = sidebar ? Visibility.Visible : Visibility.Collapsed;
         ColTabsLeft.Width = new GridLength(left);
         ColSplitLeft.Width = new GridLength(left > 0 && !_tabsCompact ? 5 : 0);
         ColTabsRight.Width = new GridLength(right);
@@ -227,11 +231,12 @@ public partial class MainWindow : Window
         {
             switch (key)
             {
-                case SettingKeys.TabLayout or SettingKeys.TabPanelWidth: ApplyLayout(); break;
+                case SettingKeys.TabLayout or SettingKeys.TabPanelWidth or SettingKeys.SidebarVisible: ApplyLayout(); break;
+                case SettingKeys.SearchEngine or SettingKeys.SearchCustom: UpdateToolbar(); DropSpare(); PrimeSpareSoon(); break;
                 case SettingKeys.BookmarkBar: UpdateBookmarkBar(); break;
                 case SettingKeys.AdBlockEnabled: ApplyAdBlockSettings(); break;
                 case SettingKeys.SidebarApps: ApplySidebarApps(); break;
-                case SettingKeys.ReduceMotion: AppHost.Theme.ReduceMotion = Data.Settings.GetBool(SettingKeys.ReduceMotion); AppHost.Theme.Apply(AppHost.Theme.Current, false); break;
+                case SettingKeys.ReduceMotion: AppHost.Theme.ReduceMotion = Data.Settings.GetBool(SettingKeys.ReduceMotion); AppHost.Theme.Apply(AppHost.Theme.Current); break;
                 case SettingKeys.TrackingMode: ApplyTrackingLevel(); break;
                 case SettingKeys.GamingMode: ApplyGamingMode(); break;
             }
@@ -253,7 +258,7 @@ public partial class MainWindow : Window
         // Gaming mode only tunes WIISBROWSING itself: calmer animations and quicker tab sleeping.
         bool on = Data.Settings.GetBool(SettingKeys.GamingMode);
         AppHost.Theme.ReduceMotion = on || Data.Settings.GetBool(SettingKeys.ReduceMotion);
-        AppHost.Theme.Apply(AppHost.Theme.Current, false);
+        AppHost.Theme.Apply(AppHost.Theme.Current);
     }
 
     // ---- window chrome ---------------------------------------------------------------------------------------------------
@@ -293,6 +298,10 @@ public partial class MainWindow : Window
         }
         try { DragMove(); } catch (InvalidOperationException) { }
     }
+
+    // The tabs may use all of the strip except the two buttons beside them; what they don't use stays free for dragging the window.
+    private void StripArea_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        StripList.MaxWidth = Math.Max(0, e.NewSize.Width - 42 - 34 - 24);
 
     private void ToggleMaximize() =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
@@ -381,8 +390,6 @@ public partial class MainWindow : Window
             WindowState = _beforeFullscreen;
         }
         _chromeHidden = on;
-        SidebarBorder.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        ColSidebar.Width = new GridLength(on ? 0 : 56);
         ToolbarHost.Visibility = on && fromPage ? Visibility.Collapsed : Visibility.Visible;
         StripHost.Visibility = on ? Visibility.Collapsed : (Data.Settings.Get(SettingKeys.TabLayout) == "horizontal" ? Visibility.Visible : Visibility.Collapsed);
         ApplyLayout();
@@ -419,7 +426,8 @@ public partial class MainWindow : Window
 
         _closingForReal = true;
         AppLog.Info($"window closing (private={IsPrivate})");
-        _saveTimer.Stop(); _sleepTimer.Stop();
+        _saveTimer.Stop(); _sleepTimer.Stop(); _spareTimer?.Stop();
+        DropSpare();
         SaveWindowBounds();
         if (OwnsSession)
         {
@@ -455,7 +463,6 @@ public partial class MainWindow : Window
         ToastText.Text = message;
         ToastPopup.VerticalOffset = WebArea.ActualHeight / 2 - 80;
         ToastPopup.IsOpen = true;
-        if (ToastPopup.Child is { } toast) Motion.Enter(toast, 260, dy: 16, scaleFrom: 0.9);
         var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         t.Tick += (_, _) => { t.Stop(); ToastPopup.IsOpen = false; };
         t.Start();

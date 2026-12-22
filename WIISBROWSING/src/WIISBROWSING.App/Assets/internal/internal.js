@@ -47,6 +47,7 @@ function api(cmd, args = {}) {
 window.chrome.webview.addEventListener('message', (e) => {
   const m = e.data;
   if (m && m.push === 'theme') { applyTheme(m); if (WB.onTheme) WB.onTheme(m); return; }
+  if (m && m.event === 'shown') { if (WB.onShown) WB.onShown(); return; }
   const mid = m && m.id !== undefined ? Number(m.id) : NaN;
   if (m && WB.pending.has(mid)) {
     const p = WB.pending.get(mid); WB.pending.delete(mid);
@@ -144,30 +145,3 @@ function dayLabel(ms) {
   return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
-
-// Lists and grids fade up one item after another: every row/tile/card added to the page gets its position as --i.
-// (The CSS class does the animating; with Reduce motion on, --anim is 0 and nothing moves.)
-(function staggerNewItems() {
-  const sel = '.item, .tile, .card:not(.sr-calc):not(.sr-card), .theme-card, .setting, .ws-chip, tr';
-  const seen = new WeakSet();
-  const mark = (node) => {
-    if (node.nodeType !== 1) return;
-    const hits = node.matches(sel) ? [node] : [];
-    hits.push(...node.querySelectorAll(sel));
-    for (const h of hits) {
-      if (seen.has(h)) continue;
-      seen.add(h);
-      const parent = h.parentElement;
-      const index = parent ? Array.prototype.indexOf.call(parent.children, h) : 0;
-      h.style.setProperty('--i', String(Math.min(index, 16)));
-      h.classList.add('stagger');
-      h.addEventListener('animationend', (ev) => { if (ev.target === h) h.classList.remove('stagger'); });
-    }
-  };
-  const start = () => {
-    const app = document.getElementById('app');
-    if (!app) return;
-    new MutationObserver((muts) => { for (const m of muts) m.addedNodes.forEach(mark); }).observe(app, { childList: true, subtree: true });
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-})();

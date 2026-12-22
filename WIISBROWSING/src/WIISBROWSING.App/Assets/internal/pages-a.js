@@ -3,40 +3,23 @@
 // ============================ New tab ============================
 
 WB.pages.newtab = async function (root, ctx) {
-  const data = await api('newtab.data');
+  let data = await api('newtab.data');
   const bg = $('#bg');
   WB.refreshBackground = () => {
     bg.className = '';
-    bg.style.backgroundImage = '';
-    bg.style.filter = '';
-    stopFx();
-    if (data.hasWallpaper) {
-      bg.className = 'wall';
-      bg.style.backgroundImage = 'url("wiisb://newtab/wallpaper?' + Date.now() + '")';
-      bg.style.filter = `blur(${data.wallpaperBlur}px) brightness(${1 - data.wallpaperDim / 100})`;
-      bg.style.transform = data.wallpaperBlur ? 'scale(1.06)' : 'none';
-    } else if (!ctx.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      if (WB.animated === 'gradient') bg.className = 'gradient';
-      else if (WB.animated === 'stars' || WB.animated === 'particles') startFx(WB.animated);
-    }
+    bg.style.cssText = '';
+    if (!data.hasWallpaper) return;
+    bg.className = 'wall';
+    bg.style.backgroundImage = 'url("wiisb://newtab/wallpaper?' + Date.now() + '")';
+    bg.style.filter = `blur(${data.wallpaperBlur}px) brightness(${1 - data.wallpaperDim / 100})`;
+    bg.style.transform = data.wallpaperBlur ? 'scale(1.06)' : 'none';
   };
-  WB.refreshBackground();
 
-  const clockEl = el('div', { class: 'clock' }), dateEl = el('div', { class: 'date' }), greetEl = el('div', { class: 'greeting' });
-  const tick = () => {
-    const n = new Date();
-    clockEl.textContent = n.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    dateEl.textContent = n.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-    const h = n.getHours();
-    greetEl.textContent = (h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (data.userName ? ', ' + data.userName : '');
-  };
-  tick(); setInterval(tick, 15000);
-
-  const input = el('input', { type: 'text', placeholder: 'Search with ' + data.engine + ' or type an address', autofocus: true, 'aria-label': 'Search or enter address' });
+  const input = el('input', { type: 'text', autofocus: true, 'aria-label': 'Search or enter address' });
   const form = el('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) guard(() => api('nav.search', { query: input.value })); } },
-    el('span', { class: 'muted', text: '🔍' }), input, el('button', { class: 'btn accent', type: 'submit', text: 'Go' }));
+    input, el('button', { class: 'btn accent', type: 'submit', text: 'Search' }));
+  const banner = el('div'), tiles = el('div', { class: 'tiles' }), extra = el('div', { class: 'nt-extra' });
 
-  const tiles = el('div', { class: 'tiles' });
   const renderTiles = () => {
     clear(tiles);
     data.speedDial.forEach((s, i) => {
@@ -48,7 +31,7 @@ WB.pages.newtab = async function (root, ctx) {
       t.addEventListener('contextmenu', async (e) => {
         e.preventDefault();
         const r = await prompt2('Edit tile', [{ key: 'title', label: 'Name', value: s.title }, { key: 'url', label: 'Web address', value: s.url }]);
-        if (r) { await guard(() => api('speeddial.update', { id: s.id, title: r.title, url: r.url })); location.reload(); }
+        if (r) { await guard(() => api('speeddial.update', { id: s.id, title: r.title, url: r.url })); refresh(); }
       });
       t.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(i)); t.classList.add('drag'); });
       t.addEventListener('dragend', () => t.classList.remove('drag'));
@@ -64,53 +47,38 @@ WB.pages.newtab = async function (root, ctx) {
     });
     tiles.append(el('button', { class: 'tile add', onclick: async () => {
       const r = await prompt2('Add a site', [{ key: 'title', label: 'Name', placeholder: 'Example' }, { key: 'url', label: 'Web address', placeholder: 'https://example.com' }], 'Add');
-      if (r && r.url) { await guard(() => api('speeddial.add', { title: r.title || r.url, url: r.url })); location.reload(); }
+      if (r && r.url) { await guard(() => api('speeddial.add', { title: r.title || r.url, url: r.url })); refresh(); }
     } }, el('div', { class: 'ico', text: '+' }), el('div', { class: 'name', text: 'Add site' })));
   };
-  renderTiles();
 
-  const page = el('div', { class: 'newtab' }, clockEl, dateEl, greetEl, form);
+  const row = (label, items) => el('div', { class: 'section' }, el('div', { class: 'label', text: label }), el('div', { class: 'chips' }, items));
+  const render = () => {
+    WB.refreshBackground();
+    input.placeholder = 'Search with ' + data.engine + ' or type an address';
+    clear(banner);
+    if (data.offerImport) {
+      banner.append(el('div', { class: 'nt-banner' },
+        el('span', { class: 'grow', text: 'Bring your bookmarks and history over from your other browser.' }),
+        el('a', { class: 'btn accent', href: 'wiisb://import/', text: 'Import' }),
+        el('button', { class: 'btn ghost', text: 'No thanks', onclick: async () => { await guard(() => api('import.dismiss')); data.offerImport = false; clear(banner); } })));
+    }
+    renderTiles();
+    clear(extra);
+    if (data.topSites.length) extra.append(row('Often visited', data.topSites.slice(0, 6).map((s) => el('a', { class: 'ws-chip', href: s.url }, favicon(s.host, s.title), el('span', { text: s.title || s.host })))));
+    if (data.recentlyClosed.length) extra.append(row('Recently closed', data.recentlyClosed.map((c) => el('a', { class: 'ws-chip', href: c.url }, el('span', { text: c.title || c.url })))));
+  };
+  const refresh = async () => { const fresh = await guard(() => api('newtab.data')); if (fresh) { data = fresh; render(); input.focus(); } };
+  WB.onShown = refresh;   // a page loaded ahead of time brings itself up to date when it is first shown
+
+  const page = el('div', { class: 'newtab' }, el('div', { class: 'nt-brand' }, el('img', { src: 'logo.png', alt: '' }), el('span', { text: 'WIISB' })), form, banner);
   if (data.isPrivate) page.append(el('div', { class: 'private-banner' }, el('b', { text: 'You are in a private window' }), el('p', { class: 'muted', text: "Your history, cookies and site data from this window are thrown away when you close it. Websites, your employer or your internet provider can still see that you visited them. Downloads and bookmarks you save stay on your PC." })));
-  page.append(tiles);
-
-  if (data.topSites.length) page.append(el('div', { class: 'section' }, el('div', { class: 'label', text: 'Often visited' }),
-    el('div', { class: 'chips' }, data.topSites.slice(0, 6).map((s) => el('a', { class: 'ws-chip', href: s.url }, favicon(s.host, s.title), el('span', { text: s.title || s.host }))))));
-  page.append(el('div', { class: 'section' }, el('div', { class: 'label', text: 'Workspaces' }),
-    el('div', { class: 'chips' }, data.workspaces.map((w) => el('button', { class: 'ws-chip' + (w.active ? ' on' : ''), onclick: () => api('workspace.switch', { id: w.id }) }, el('span', { text: w.icon }), el('span', { text: w.name }), el('span', { class: 'muted small', text: w.tabs + ' tab' + (w.tabs === 1 ? '' : 's') }))))));
-  if (data.recentlyClosed.length) page.append(el('div', { class: 'section' }, el('div', { class: 'label', text: 'Recently closed' }),
-    el('div', { class: 'chips' }, data.recentlyClosed.map((c) => el('a', { class: 'ws-chip', href: c.url }, el('span', { text: c.title || c.url }))))));
+  page.append(tiles, extra);
+  render();
   root.append(page);
-  root.append(el('div', { class: 'corner' }, el('a', { class: 'btn ghost', href: 'wiisb://themes/', text: '🎨 Customise' }), el('a', { class: 'btn ghost', href: 'wiisb://settings/', text: '⚙ Settings' })));
+  root.append(el('div', { class: 'corner' }, el('a', { class: 'btn ghost', href: 'wiisb://themes/', text: 'Themes' }), el('a', { class: 'btn ghost', href: 'wiisb://settings/', text: 'Settings' })));
 
   if (ctx.firstRun) welcome(ctx);
 };
-
-// Decorative canvas for the "stars" and "particles" animated themes. It is cheap, pauses when hidden and is off with Reduce Motion.
-let fxRaf = 0;
-function stopFx() { cancelAnimationFrame(fxRaf); fxRaf = 0; const c = $('#fx'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
-function startFx(kind) {
-  const c = $('#fx'), g = c.getContext('2d');
-  const resize = () => { c.width = innerWidth; c.height = innerHeight; };
-  resize(); addEventListener('resize', resize);
-  const n = kind === 'stars' ? 110 : 55;
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent-secondary') || '#fff';
-  const dots = Array.from({ length: n }, () => ({ x: Math.random() * c.width, y: Math.random() * c.height, r: Math.random() * 1.6 + .3, v: Math.random() * .25 + .05, a: Math.random() }));
-  let last = 0;
-  const frame = (t) => {
-    fxRaf = requestAnimationFrame(frame);
-    if (document.hidden || t - last < 33) return; // ~30 fps is plenty for a backdrop
-    last = t;
-    g.clearRect(0, 0, c.width, c.height);
-    for (const d of dots) {
-      if (kind === 'stars') { d.a += (Math.random() - .5) * .08; d.a = Math.min(1, Math.max(.15, d.a)); g.globalAlpha = d.a; }
-      else { d.y -= d.v; d.x += Math.sin((d.y + d.x) / 90) * .15; g.globalAlpha = .55; if (d.y < -5) { d.y = c.height + 5; d.x = Math.random() * c.width; } }
-      g.fillStyle = kind === 'stars' ? '#fff' : accent;
-      g.beginPath(); g.arc(d.x, d.y, d.r, 0, 6.283); g.fill();
-    }
-    g.globalAlpha = 1;
-  };
-  fxRaf = requestAnimationFrame(frame);
-}
 
 function welcome(ctx) {
   let step = 0;
@@ -131,7 +99,7 @@ function welcome(ctx) {
       box.append(el('h2', { text: 'Pick a look' }), el('div', { class: 'theme-grid' }, list.themes.filter((t) => t.builtIn).map((t) => themeCard(t, list.current === t.id || choices.theme === t.id, async () => { choices.theme = t.id; await guard(() => api('theme.select', { id: t.id })); render(box, close); }))),
         el('div', { class: 'actions' }, skip, el('button', { class: 'btn accent', text: 'Next', onclick: next })));
     } else if (step === 2) {
-      const opts = [['vertical-left', 'Vertical tabs (left)', 'Recommended: tabs run down the side, grouped in clusters.'], ['horizontal', 'Tabs on top', 'The classic layout.'], ['compact', 'Compact rail', 'Just icons — the most room for pages.']];
+      const opts = [['horizontal', 'Tabs on top', 'The default: the layout most browsers use.'], ['vertical-left', 'Vertical tabs (left)', 'Tabs run down the side, grouped in clusters.'], ['compact', 'Compact rail', 'Just icons — the most room for pages.']];
       box.append(el('h2', { text: 'How should tabs look?' }), el('div', { class: 'list' }, opts.map(([v, n, d]) => el('button', { class: 'btn', style: { textAlign: 'left', margin: '4px 0', borderColor: choices.layout === v ? 'var(--accent-primary)' : '' }, onclick: async () => { choices.layout = v; await guard(() => api('settings.set', { key: 'tabs.layout', value: v })); render(box, close); } }, el('b', { text: n }), el('div', { class: 'muted small', text: d })))),
         el('div', { class: 'actions' }, skip, el('button', { class: 'btn accent', text: 'Next', onclick: next })));
     } else if (step === 3) {
@@ -144,7 +112,9 @@ function welcome(ctx) {
         el('div', { class: 'setting' }, el('div', { class: 'what' }, el('b', { text: 'Block ads and trackers' }), el('div', { text: 'Blocks requests to known ad and tracking hosts. It can\'t catch everything.' })), toggle(true, (v) => api('settings.set', { key: 'privacy.adblock', value: v }))),
         el('div', { class: 'setting' }, el('div', { class: 'what' }, el('b', { text: 'Tracking prevention' }), el('div', { text: 'Uses the engine\'s built-in protection against cross-site tracking.' })),
           (() => { const s = el('select', {}, ...['off', 'balanced', 'strict'].map((v) => el('option', { value: v, text: v[0].toUpperCase() + v.slice(1), selected: v === 'balanced' }))); s.onchange = () => api('settings.set', { key: 'privacy.tracking', value: s.value }); return s; })()),
-        el('div', { class: 'actions' }, el('button', { class: 'btn accent', text: 'Start browsing', onclick: finish })));
+        el('div', { class: 'actions' },
+          el('button', { class: 'btn', text: 'Import from my old browser', onclick: async () => { await finish(); location.href = 'wiisb://import/'; } }),
+          el('button', { class: 'btn accent', text: 'Start browsing', onclick: finish })));
     }
   };
   modal((box, close) => render(box, close));

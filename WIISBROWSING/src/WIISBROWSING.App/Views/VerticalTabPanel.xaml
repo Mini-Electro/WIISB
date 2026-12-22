@@ -13,7 +13,7 @@
         <!-- header: workspace + quick actions -->
         <Grid x:Name="Header" Background="Transparent">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0" x:Name="HeaderTitle">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0" x:Name="HeaderTitle" Background="Transparent" Cursor="Hand" ToolTip="Switch workspace" MouseLeftButtonUp="Workspace_Click">
                 <TextBlock x:Name="WsIcon" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center" FontFamily="Segoe UI Emoji, Segoe UI"/>
                 <TextBlock x:Name="WsName" FontWeight="SemiBold" FontSize="14" Style="{StaticResource BaseText}" VerticalAlignment="Center" MaxWidth="130"/>
             </StackPanel>

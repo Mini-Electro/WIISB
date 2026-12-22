@@ -23,7 +23,7 @@ if (-not $SkipTests) {
 
 Write-Host "== Publish (self-contained, win-x64) ==" -ForegroundColor Cyan
 if (Test-Path publish\win-x64) { Remove-Item publish\win-x64 -Recurse -Force }
-dotnet publish src\WIISBROWSING.App -c Release -r win-x64 --self-contained true -o publish\win-x64 -p:DebugType=none -p:DebugSymbols=false -p:Version=$Version "-p:UpdateRepo=$UpdateRepo" -nologo -v q
+dotnet publish src\WIISBROWSING.App -c Release -r win-x64 --self-contained true -o publish\win-x64 -p:DebugType=none -p:DebugSymbols=false -p:PublishReadyToRun=true -p:Version=$Version "-p:UpdateRepo=$UpdateRepo" -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
 
 Write-Host "== Installer ==" -ForegroundColor Cyan

@@ -70,6 +70,8 @@ public partial class MainWindow
         Cmd("page.history", "History", "Pages", () => OpenInternal("history"), "Ctrl+H", "visited past");
         Cmd("page.downloads", "Downloads", "Pages", () => OpenInternal("downloads"), "Ctrl+J", "files");
         Cmd("page.bookmarks", "Bookmark manager", "Pages", () => OpenInternal("bookmarks"), null, "favorites organise");
+        Cmd("page.import", "Import from another browser", "Pages", () => OpenInternal("import"), null, "bookmarks history chrome edge firefox opera brave migrate", () => !IsPrivate);
+        Cmd("view.sidebar", "Show or hide the app sidebar", "Appearance", () => Data.Settings.Set(SettingKeys.SidebarVisible, Data.Settings.GetBool(SettingKeys.SidebarVisible) ? "false" : "true"), null, "workspaces web apps");
         Cmd("page.settings", "Settings", "Pages", () => OpenInternal("settings"), null, "preferences options");
         Cmd("page.themes", "Themes", "Pages", () => OpenInternal("themes"), null, "appearance colors wallpaper");
         Cmd("page.performance", "WIISB Control (performance)", "Pages", () => OpenInternal("performance"), null, "memory cpu resource");

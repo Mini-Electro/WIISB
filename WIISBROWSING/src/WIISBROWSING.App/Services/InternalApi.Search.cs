@@ -20,7 +20,7 @@ public static partial class InternalApi
             case "search.local":
             {
                 var q = Query(a);
-                var local = Rank(q, LocalCandidates(w, q));
+                var local = Rank(q, await LocalCandidatesAsync(w, q));
                 return new
                 {
                     query = q,
@@ -35,19 +35,28 @@ public static partial class InternalApi
             case "search.web":
             {
                 var q = Query(a);
-                if (!d.Settings.GetBool(SettingKeys.SearchUseWeb)) return new { disabled = true, results = Shape(Rank(q, LocalCandidates(w, q))), notes = Array.Empty<string>() };
-                var web = await SearchService.SearchAsync(q);
-                var cands = LocalCandidates(w, q).ToList();
+                if (!d.Settings.GetBool(SettingKeys.SearchUseWeb)) return new { disabled = true, results = Shape(Rank(q, await LocalCandidatesAsync(w, q))), notes = Array.Empty<string>() };
+                var webTask = SearchService.SearchAsync(q);
+                var cands = await LocalCandidatesAsync(w, q);
+                var web = await webTask;
                 cands.AddRange(web.Bing.Select((h, i) => new Candidate(ResultSource.Web, i, h.Url, h.Title, h.Snippet)));
                 cands.AddRange(web.Wiki.Select((h, i) => new Candidate(ResultSource.Wiki, i, h.Url, h.Title, h.Snippet)));
                 return new
                 {
                     disabled = false,
                     results = Shape(Rank(q, cands)),
-                    card = web.Card is null ? null : new { web.Card.Title, web.Card.Description, web.Card.Extract, web.Card.Url, web.Card.Source, image = web.CardImage },
                     notes = web.Notes,
                     webCount = web.Bing.Count + web.Wiki.Count,
                 };
+            }
+
+            // The fact box arrives on its own, so the results never wait for it (or for its picture).
+            case "search.card":
+            {
+                var q = Query(a);
+                if (!d.Settings.GetBool(SettingKeys.SearchUseWeb)) return null;
+                var (card, image) = await SearchService.CardAsync(q);
+                return card is null ? null : new { card.Title, card.Description, card.Extract, card.Url, card.Source, image };
             }
 
             case "search.forget":
@@ -110,39 +119,47 @@ public static partial class InternalApi
     private static IEnumerable<object> Shape(IReadOnlyList<RankedResult> results) =>
         results.Select(r => new { r.Url, r.Title, r.Snippet, r.Host, r.Sources, r.Visits, score = Math.Round(r.Score, 5) });
 
-    /// <summary>Everything this browser itself knows that matches the query, each source in its own best-first order.</summary>
-    private static IEnumerable<Candidate> LocalCandidates(MainWindow w, string q)
+    /// <summary>
+    /// Everything this browser itself knows that matches the query, each source in its own best-first order. The open tabs are
+    /// read on the window's thread; the database work happens off it, so the window never stalls while searching.
+    /// </summary>
+    private static async Task<List<Candidate>> LocalCandidatesAsync(MainWindow w, string q)
     {
+        var all = new List<Candidate>();
+        if (q.Length == 0) return all;
         var d = w.Data;
-        if (q.Length == 0) yield break;
+        var tabs = w.Tabs.AllTabs.Where(t => t.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase)).Select(t => (t.Url, t.Title)).ToList();
 
-        int rank = 0;
-        foreach (var h in d.PageIndex.Search(q, 30))
-            yield return new Candidate(ResultSource.Index, rank++, h.Url, h.Title, h.Snippet);
-
-        rank = 0;
-        foreach (var h in d.WebIndex.Search(q, 30))
-            yield return new Candidate(ResultSource.Crawl, rank++, h.Url, h.Title, h.Snippet);
-
-        rank = 0;
-        foreach (var b in d.Bookmarks.All()
-                     .Select(b => (b, s: Fuzzy.Score(q, b.Title + " " + b.Url))).Where(x => x.s is not null)
-                     .OrderByDescending(x => x.s).Take(20))
-            yield return new Candidate(ResultSource.Bookmark, rank++, b.b.Url, b.b.Title);
-
-        if (d.History is { } hist)
+        await Task.Run(() =>
         {
-            rank = 0;
-            foreach (var e in hist.Query(null, null, null, 1000)
-                         .Select(e => (e, s: Fuzzy.Score(q, e.Title + " " + e.Url))).Where(x => x.s is not null)
-                         .OrderByDescending(x => x.s + Math.Min(x.e.VisitCount, 20)).Take(20))
-                yield return new Candidate(ResultSource.History, rank++, e.e.Url, e.e.Title, "", e.e.VisitCount);
-        }
+            int rank = 0;
+            foreach (var h in d.PageIndex.Search(q, 30)) all.Add(new Candidate(ResultSource.Index, rank++, h.Url, h.Title, h.Snippet));
 
-        rank = 0;
-        foreach (var t in w.Tabs.AllTabs.Where(t => t.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                     .Select(t => (t, s: Fuzzy.Score(q, t.Title + " " + t.Url))).Where(x => x.s is not null)
-                     .OrderByDescending(x => x.s).Take(10))
-            yield return new Candidate(ResultSource.Tab, rank++, t.t.Url, t.t.Title);
+            rank = 0;
+            foreach (var h in d.WebIndex.Search(q, 30)) all.Add(new Candidate(ResultSource.Crawl, rank++, h.Url, h.Title, h.Snippet));
+
+            rank = 0;
+            foreach (var b in d.Bookmarks.All()
+                         .Select(b => (b, s: Fuzzy.Score(q, b.Title + " " + b.Url))).Where(x => x.s is not null)
+                         .OrderByDescending(x => x.s).Take(20))
+                all.Add(new Candidate(ResultSource.Bookmark, rank++, b.b.Url, b.b.Title));
+
+            if (d.History is { } hist)
+            {
+                // All of history (imported included) by words, plus typo-tolerant matching over what was visited lately.
+                var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                rank = 0;
+                foreach (var e in hist.Matching(words, 40).Concat(hist.Query(null, null, null, 800))
+                             .DistinctBy(e => e.Id)
+                             .Select(e => (e, s: Fuzzy.Score(q, e.Title + " " + e.Url))).Where(x => x.s is not null)
+                             .OrderByDescending(x => x.s + Math.Min(x.e.VisitCount, 20)).Take(20))
+                    all.Add(new Candidate(ResultSource.History, rank++, e.e.Url, e.e.Title, "", e.e.VisitCount));
+            }
+        });
+
+        int tabRank = 0;
+        foreach (var t in tabs.Select(t => (t, s: Fuzzy.Score(q, t.Title + " " + t.Url))).Where(x => x.s is not null).OrderByDescending(x => x.s).Take(10))
+            all.Add(new Candidate(ResultSource.Tab, tabRank++, t.t.Url, t.t.Title));
+        return all;
     }
 }

@@ -35,6 +35,7 @@ public partial class MainWindow : IBrowserHost
     private void WireTabPanel()
     {
         _tabPanel.NewTabRequested += () => NewTabAndFocus();
+        _tabPanel.WorkspaceRequested += anchor => ShowWorkspaceMenu(anchor);
         _tabPanel.SearchRequested += () => ShowTabSearch();
         _tabPanel.ClusterMenuRequested += () => ShowClusterMenu(_tabPanel);
         _tabPanel.CollapseRequested += () => ToggleCompactTabs();
@@ -49,7 +50,7 @@ public partial class MainWindow : IBrowserHost
         Tabs.TabAdded += OnTabAdded;
         Tabs.TabRemoved += OnTabRemoved;
         Tabs.Changed += () => { ScheduleSave(); };
-        Tabs.LayoutChanged += () => _tabPanel.SetWorkspace(Tabs.ActiveWorkspace?.Icon ?? "", Tabs.ActiveWorkspace?.Name ?? "");
+        Tabs.LayoutChanged += ShowWorkspace;
         Tabs.LastTabClosed += () => Dispatcher.BeginInvoke(Close);
     }
 
@@ -132,6 +133,12 @@ public partial class MainWindow : IBrowserHost
     public async Task EnsureViewAsync(BrowserTab tab)
     {
         if (tab.View is not null || Environment is null) return;
+        if (TryUseSpare(tab))
+        {
+            if (tab.IsMuted) tab.View!.SetMuted(true);
+            PrimeSpareSoon();
+            return;
+        }
         tab.Lifecycle = TabLifecycle.Restoring;
         var view = new TabWebView(tab, this);
         tab.View = view;
@@ -161,7 +168,9 @@ public partial class MainWindow : IBrowserHost
         foreach (var t in Tabs.AllTabs)
         {
             if (t.View is null) continue;
-            t.View.Control.Visibility = t == active && !hideForStatus ? Visibility.Visible : Visibility.Collapsed;
+            bool show = t == active && !hideForStatus;
+            t.View.Control.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show) t.View.Wake();
         }
     }
 
@@ -225,9 +234,7 @@ public partial class MainWindow : IBrowserHost
     {
         if (sender is FrameworkElement { Tag: BrowserTab tab } fe)
         {
-            // The row folds away first; the tab is closed when it has gone (or at once with Reduce motion).
-            if (FindParent<ListBoxItem>(fe) is { } row) Motion.Collapse(row, () => Tabs.Close(tab));
-            else Tabs.Close(tab);
+            Tabs.Close(tab);
         }
         e.Handled = true;
     }
@@ -365,7 +372,13 @@ public partial class MainWindow : IBrowserHost
 
     private async void SleepIdleTabs()
     {
-        int minutes = Data.Settings.GetInt(SettingKeys.SleepMinutes, 30);
+        // First stage: freeze pages left alone for five minutes. Pinned tabs (mail, chat) keep running.
+        foreach (var tab in Tabs.AllTabs.ToList())
+            if (tab.View is { IsReady: true } view && !tab.IsPinned && CanSleep(tab) && DateTime.UtcNow - tab.LastActive > TimeSpan.FromMinutes(5))
+                await view.SuspendAsync();
+
+        // Second stage: unload them altogether.
+        int minutes = Data.Settings.GetInt(SettingKeys.SleepMinutes, 15);
         string mode = Data.Settings.Get(SettingKeys.PerfMode);
         bool gaming = Data.Settings.GetBool(SettingKeys.GamingMode);
         if (minutes <= 0 && mode != "aggressive" && !gaming) return;
@@ -416,7 +429,7 @@ public partial class MainWindow : IBrowserHost
 
     private void Row_PreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (e.LeftButton != MouseButtonState.Pressed || _dragging || RowItem(sender) is not BrowserTab tab) return;
+        if (e.LeftButton != MouseButtonState.Pressed || _dragging || Mouse.Captured is Button || RowItem(sender) is not BrowserTab tab) return;
         var p = e.GetPosition(this);
         if (Math.Abs(p.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(p.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         _dragging = true;
@@ -520,10 +533,10 @@ public partial class MainWindow : IBrowserHost
         if (e.ChangedButton == MouseButton.Middle) { Tabs.Close(t); return; }
         if (e.ChangedButton == MouseButton.Left)
         {
-            Tabs.Activate(t);
             _dragStart = e.GetPosition(this);
-            if (e.OriginalSource is DependencyObject d && FindParent<Button>(d) is null)
-                Dispatcher.BeginInvoke(() => { if (Mouse.LeftButton == MouseButtonState.Pressed) BeginTabDrag((DependencyObject)sender, t); }, System.Windows.Threading.DispatcherPriority.Input);
+            _dragging = false;       // the drag starts once the pointer has really moved (Row_PreviewMouseMove)
+            Tabs.Activate(t);
+            e.Handled = true;        // or the strip behind would start dragging the window
         }
     }
 
@@ -681,12 +694,14 @@ public partial class MainWindow : IBrowserHost
 
     public void OnTabStateChanged(BrowserTab tab, bool persist)
     {
+        if (tab == _spareTab) return;
         if (persist) ScheduleSave();
         if (!IsPrivate && Data.History is { } h && !string.IsNullOrWhiteSpace(tab.Title)) h.UpdateTitle(tab.Url, tab.Title);
     }
 
     public void OnPageCommitted(BrowserTab tab)
     {
+        if (tab == _spareTab) return;
         tab.HasMediaCapture = false;
         SchedulePreview(tab);
         // Private windows have no history store at all, so there is nothing that could be written by mistake.
@@ -886,5 +901,6 @@ public partial class MainWindow : IBrowserHost
             if (t.IsInternal && t.View is { IsReady: true } v) v.PostJson(InternalApi.ThemeMessage(this));
         foreach (var p in _panelViews.Values)
             if (p.View is { IsReady: true } v) v.PostJson(InternalApi.ThemeMessage(this));
+        if (_spareTab?.View is { IsReady: true } spare) spare.PostJson(InternalApi.ThemeMessage(this));
     }
 }

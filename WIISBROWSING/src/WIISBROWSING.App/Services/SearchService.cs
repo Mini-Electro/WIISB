@@ -10,7 +10,7 @@ using WIISBROWSING.Core.Util;
 namespace WIISBROWSING.App.Services;
 
 /// <summary>What the web sources said about a query. <see cref="Notes"/> says, in plain words, which source failed and why.</summary>
-public sealed record WebSearchResult(IReadOnlyList<WebHit> Bing, IReadOnlyList<WebHit> Wiki, KnowledgeCard? Card, string? CardImage, IReadOnlyList<string> Notes);
+public sealed record WebSearchResult(IReadOnlyList<WebHit> Bing, IReadOnlyList<WebHit> Wiki, IReadOnlyList<string> Notes);
 
 /// <summary>
 /// The web half of WIISB Search. The query (and nothing else — no cookies, no account, no local data) goes to two public sources:
@@ -29,8 +29,8 @@ public static class SearchService
         UseCookies = false,
         AllowAutoRedirect = true,
         MaxAutomaticRedirections = 3,
-        ConnectTimeout = TimeSpan.FromSeconds(6),
-    }) { Timeout = TimeSpan.FromSeconds(10) };
+        ConnectTimeout = TimeSpan.FromSeconds(5),
+    }) { Timeout = TimeSpan.FromSeconds(7) };
 
     private const string BrowserUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
     private static string WikiUa => $"WIISBROWSING/{typeof(SearchService).Assembly.GetName().Version?.ToString(3)} (https://github.com/Mini-Electro/WIISB; desktop browser)";
@@ -48,7 +48,7 @@ public static class SearchService
     public static async Task<WebSearchResult> SearchAsync(string query, CancellationToken ct = default)
     {
         query = query.Trim();
-        if (query.Length == 0 || query.Length > 300) return new WebSearchResult(Array.Empty<WebHit>(), Array.Empty<WebHit>(), null, null, Array.Empty<string>());
+        if (query.Length == 0 || query.Length > 300) return new WebSearchResult(Array.Empty<WebHit>(), Array.Empty<WebHit>(), Array.Empty<string>());
         var key = query.ToLowerInvariant();
         if (Cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < Ttl) return hit.Result;
 
@@ -56,8 +56,7 @@ public static class SearchService
         var bingTask = FetchBingAsync(query, notes, ct);
         var wikiTask = FetchWikiAsync(query, notes, ct);
         await Task.WhenAll(bingTask, wikiTask);
-        var (wiki, card, image) = wikiTask.Result;
-        var result = new WebSearchResult(bingTask.Result, wiki, card, image, notes);
+        var result = new WebSearchResult(bingTask.Result, wikiTask.Result, notes);
 
         // Only successes are remembered: a failure (offline, blocked) should be retried on the next search.
         if (notes.Count == 0)
@@ -92,30 +91,38 @@ public static class SearchService
         }
     }
 
-    private static async Task<(List<WebHit>, KnowledgeCard?, string?)> FetchWikiAsync(string query, List<string> notes, CancellationToken ct)
+    private static async Task<List<WebHit>> FetchWikiAsync(string query, List<string> notes, CancellationToken ct)
     {
         try
         {
             var lang = Lang;
             var json = await GetTextAsync($"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={Uri.EscapeDataString(query)}&format=json&srlimit=4&srprop=snippet&utf8=1", WikiUa, ct);
-            var hits = WebParsers.ParseWikipediaSearch(json, $"{lang}.wikipedia.org");
-            KnowledgeCard? card = null;
-            string? image = null;
-            var top = hits.FirstOrDefault();
-            if (top is not null && WebParsers.IsGoodArticleMatch(query, top.Title.Replace(" - Wikipedia", "")))
-            {
-                var title = top.Title.Replace(" - Wikipedia", "").Replace(' ', '_');
-                var sum = await GetTextAsync($"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{Uri.EscapeDataString(title)}", WikiUa, ct);
-                card = WebParsers.ParseWikipediaSummary(sum);
-                if (card?.ThumbnailUrl is { } thumb) image = await FetchImageAsync(thumb, ct);
-            }
-            return (hits, card, image);
+            return WebParsers.ParseWikipediaSearch(json, $"{lang}.wikipedia.org");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or OperationCanceledException)
         {
             // Wikipedia is a bonus source; a failure here is only worth a note when the whole search is otherwise empty.
             AppLog.Warn("search: wikipedia: " + ex.Message);
-            return (new List<WebHit>(), null, null);
+            return new List<WebHit>();
+        }
+    }
+
+    /// <summary>The Wikipedia summary (and picture) for a search that names an article, or nothing.</summary>
+    public static async Task<(KnowledgeCard? Card, string? Image)> CardAsync(string query, CancellationToken ct = default)
+    {
+        try
+        {
+            var web = await SearchAsync(query, ct);
+            var top = web.Wiki.FirstOrDefault();
+            if (top is null || !WebParsers.IsGoodArticleMatch(query.Trim(), top.Title.Replace(" - Wikipedia", ""))) return (null, null);
+            var title = top.Title.Replace(" - Wikipedia", "").Replace(' ', '_');
+            var card = WebParsers.ParseWikipediaSummary(await GetTextAsync($"https://{Lang}.wikipedia.org/api/rest_v1/page/summary/{Uri.EscapeDataString(title)}", WikiUa, ct));
+            return (card, card?.ThumbnailUrl is { } thumb ? await FetchImageAsync(thumb, ct) : null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or OperationCanceledException)
+        {
+            AppLog.Warn("search: card: " + ex.Message);
+            return (null, null);
         }
     }
 

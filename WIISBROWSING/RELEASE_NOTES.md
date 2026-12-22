@@ -1,3 +1,12 @@
+# WIISBROWSING 0.2.0
+
+* **New look:** tabs on top, a new dark theme, a new light theme, a simpler new-tab page. The app sidebar is off by default.
+* **WIISB Search** is the default search engine, and a button in the address bar switches engines.
+* **Less lag:** animations, shadows and blur removed; one new-tab page is kept ready in the background; idle background tabs are
+  suspended; ad blocking only inspects requests to listed hosts; search and history work moved off the interface thread.
+* **Import** bookmarks and history from Chrome, Edge, Brave, Vivaldi, Chromium, Opera, Opera GX and Firefox.
+  Passwords and cookies are not imported.
+
 # WIISBROWSING 0.1.0 — first milestone
 
 A real, installable Windows browser on the Chromium engine. See README.md for what it does and docs/FEATURES.md for the exact

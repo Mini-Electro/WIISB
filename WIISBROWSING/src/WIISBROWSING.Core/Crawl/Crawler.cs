@@ -84,7 +84,8 @@ public sealed class Crawler
         var row = _index.PickNext(now, cooling, opt.MaxPagesPerHost, recrawlOnly: full);
         if (row is null)
         {
-            if (cooling.Count > 0 && !full && _index.QueuedCount() > 0)
+            // Something is due (a new page or a re-check) but its site is resting: wait for it rather than call the crawl finished.
+            if (cooling.Count > 0 && _index.PickNext(now, Array.Empty<string>(), opt.MaxPagesPerHost, recrawlOnly: full) is not null)
             {
                 WaitMs = Math.Max(100, _hostReady.Where(kv => kv.Value > now).Min(kv => kv.Value) - now);
                 return StepOutcome.Waiting;

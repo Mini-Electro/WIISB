@@ -46,7 +46,7 @@ public interface IBrowserHost
 /// </summary>
 public sealed class TabWebView : IDisposable
 {
-    private readonly BrowserTab _tab;
+    private BrowserTab _tab;
     private readonly IBrowserHost _host;
     private CoreWebView2Environment? _env;
     private bool _disposed;
@@ -75,6 +75,9 @@ public sealed class TabWebView : IDisposable
             AllowExternalDrop = true,
         };
     }
+
+    /// <summary>Hands a view that was loaded ahead of time to the tab the user just opened.</summary>
+    public void Adopt(BrowserTab tab) => _tab = tab;
 
     public async Task InitializeAsync(CoreWebView2Environment env)
     {
@@ -136,9 +139,8 @@ public sealed class TabWebView : IDisposable
         Control.ZoomFactorChanged += (_, _) => _tab.Zoom = Control.ZoomFactor;
 
         // Requests: ad blocking for the web, resource serving for wiisb://.
-        core.AddWebResourceRequestedFilter("http://*", CoreWebView2WebResourceContext.All);
-        core.AddWebResourceRequestedFilter("https://*", CoreWebView2WebResourceContext.All);
         core.AddWebResourceRequestedFilter("wiisb://*", CoreWebView2WebResourceContext.All);
+        AddBlockFilters(core);
         core.WebResourceRequested += OnWebResourceRequested;
 
         if (core.Find is { } find)
@@ -149,6 +151,41 @@ public sealed class TabWebView : IDisposable
 
         HookAccelerators();
         _tab.Lifecycle = TabLifecycle.Background;
+    }
+
+    // ---- which requests the browser is asked about ---------------------------------------------------------------
+
+    private readonly List<(string Pattern, CoreWebView2WebResourceContext Context)> _blockFilters = new();
+
+    /// <summary>
+    /// Every request the engine asks us about waits for the app's own thread, so asking about all of them made pages slow.
+    /// Only addresses on the block list are asked about. With a very large downloaded list that isn't practical, so then the
+    /// request types that carry ads and trackers are checked instead.
+    /// </summary>
+    private void AddBlockFilters(CoreWebView2 core)
+    {
+        if (_host.AdBlock.RequestPatterns() is { } patterns)
+        {
+            foreach (var pattern in patterns) _blockFilters.Add((pattern, CoreWebView2WebResourceContext.All));
+        }
+        else
+        {
+            foreach (var context in new[] { CoreWebView2WebResourceContext.Script, CoreWebView2WebResourceContext.XmlHttpRequest, CoreWebView2WebResourceContext.Fetch, CoreWebView2WebResourceContext.Ping })
+            {
+                _blockFilters.Add(("http://*", context));
+                _blockFilters.Add(("https://*", context));
+            }
+        }
+        foreach (var (pattern, context) in _blockFilters) core.AddWebResourceRequestedFilter(pattern, context);
+    }
+
+    /// <summary>Called after filter lists are downloaded, so open tabs follow the new rules.</summary>
+    public void RefreshBlockFilters()
+    {
+        if (Core is not { } core) return;
+        foreach (var (pattern, context) in _blockFilters) core.RemoveWebResourceRequestedFilter(pattern, context);
+        _blockFilters.Clear();
+        AddBlockFilters(core);
     }
 
     // ---- keyboard accelerators: shortcuts must work while the page has focus -------------------------------
@@ -427,9 +464,40 @@ public sealed class TabWebView : IDisposable
 
     // ---- actions ------------------------------------------------------------------------------------------------
 
+    private bool _suspended;
+
+    /// <summary>
+    /// Freezes a page nobody has looked at for a while, so it stops using the processor and gives back memory. It carries on
+    /// where it was, with nothing reloaded, as soon as it is shown again (<see cref="Wake"/>).
+    /// </summary>
+    public async Task SuspendAsync()
+    {
+        if (_suspended || Core is not { } core || Control.Visibility == Visibility.Visible) return;
+        try
+        {
+            if (!await core.TrySuspendAsync()) return;
+            _suspended = true;
+            core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+    }
+
+    public void Wake()
+    {
+        if (!_suspended || Core is not { } core) return;
+        _suspended = false;
+        try
+        {
+            core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
+            core.Resume();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { AppLog.Warn("resume tab: " + ex.Message); }
+    }
+
     public void Navigate(string url)
     {
         if (Core is null) return;
+        Wake();
         try { Core.Navigate(url); }
         catch (ArgumentException ex) { AppLog.Warn("navigate rejected: " + ex.Message); }
     }

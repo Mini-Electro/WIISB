@@ -6,6 +6,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Web.WebView2.Core;
 using WIISBROWSING.App.Models;
 using WIISBROWSING.App.Views;
+using WIISBROWSING.Core.Import;
 using WIISBROWSING.Core.Data;
 using WIISBROWSING.Core.Themes;
 using WIISBROWSING.Core.Urls;
@@ -110,12 +111,23 @@ public static partial class InternalApi
             }
 
             // ---- import from other browsers & backup -------------------------------------------------------------------------------------------------
-            case "import.detect": return BookmarkImporter.Detect();
+            case "import.detect":
+                return (await Task.Run(BrowserImporter.Detect)).Select(x => new { x.Id, x.Browser, x.Profile, bookmarks = x.HasBookmarks, history = x.HasHistory });
             case "import.run":
             {
-                var (added, skipped, name) = BookmarkImporter.Run(S(a, "id"), d.Bookmarks);
-                return new { added, skipped, name };
+                if (w.IsPrivate) throw new ApiException("Importing isn't available in a private window.");
+                var ids = a.ValueKind == JsonValueKind.Object && a.TryGetProperty("ids", out var list) && list.ValueKind == JsonValueKind.Array
+                    ? list.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Take(40).ToArray() : Array.Empty<string>();
+                if (ids.Length == 0) throw new ApiException("Pick at least one browser profile.");
+                bool marks = B(a, "bookmarks", true), history = B(a, "history", true);
+                var results = await Task.Run(() => BrowserImporter.Run(ids, marks, history, d));   // off the UI thread: large histories take a while
+                AppHost.AppSettings.SetBool(BrowserImporter.DoneKey, true);
+                w.RefreshAfterImport();
+                return results;
             }
+            case "import.dismiss":
+                AppHost.AppSettings.SetBool(BrowserImporter.DoneKey, true);
+                return true;
             case "backup.export": return await ExportBackupAsync(w);
             case "backup.import": return await ImportBackupAsync(w);
 
@@ -186,6 +198,8 @@ public static partial class InternalApi
             }
         }
         AppHost.ReloadAdBlock();
+        foreach (var window in AppHost.Windows)
+            foreach (var t in window.Tabs.AllTabs) t.View?.RefreshBlockFilters();
         return new { results, rules = AppHost.AdBlock.RuleCount, unsupported = AppHost.AdBlock.UnsupportedLines };
     }
 
@@ -323,98 +337,38 @@ public static class ResourceMonitor
     }
 }
 
-/// <summary>Reads bookmarks from other browsers' own files. Source files are only read (Firefox's database is read from a temporary copy).</summary>
-public static class BookmarkImporter
+/// <summary>Brings bookmarks and history over from the other browsers on this PC. The reading is done by <see cref="BrowserImport"/>.</summary>
+public static class BrowserImporter
 {
-    private sealed record Source(string Id, string Name, string Path, bool Firefox);
+    public const string DoneKey = "import.done";     // set once the user has imported or said no thanks
 
-    private static IEnumerable<Source> Sources()
+    public static IReadOnlyList<ImportSource> Detect() => BrowserImport.Detect(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+
+    public sealed record Result(string Name, int Bookmarks, int History, string Error);
+
+    public static List<Result> Run(IReadOnlyCollection<string> ids, bool bookmarks, bool history, ProfileData data)
     {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        yield return new("chrome", "Google Chrome", Path.Combine(local, @"Google\Chrome\User Data\Default\Bookmarks"), false);
-        yield return new("edge", "Microsoft Edge", Path.Combine(local, @"Microsoft\Edge\User Data\Default\Bookmarks"), false);
-        yield return new("brave", "Brave", Path.Combine(local, @"BraveSoftware\Brave-Browser\User Data\Default\Bookmarks"), false);
-        yield return new("vivaldi", "Vivaldi", Path.Combine(local, @"Vivaldi\User Data\Default\Bookmarks"), false);
-        yield return new("opera", "Opera", Path.Combine(roaming, @"Opera Software\Opera Stable\Bookmarks"), false);
-        yield return new("operagx", "Opera GX", Path.Combine(roaming, @"Opera Software\Opera GX Stable\Bookmarks"), false);
-        var ff = Path.Combine(roaming, @"Mozilla\Firefox\Profiles");
-        if (Directory.Exists(ff))
+        var results = new List<Result>();
+        var found = Detect();
+        foreach (var source in found.Where(s => ids.Contains(s.Id)))
         {
-            var db = Directory.GetDirectories(ff).Select(p => Path.Combine(p, "places.sqlite")).Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
-            if (db is not null) yield return new("firefox", "Mozilla Firefox", db, true);
-        }
-    }
-
-    public static IEnumerable<object> Detect() =>
-        Sources().Where(s => File.Exists(s.Path)).Select(s => new { s.Id, s.Name, bookmarks = true, note = "Bookmarks. History and passwords are not imported." });
-
-    public static (int Added, int Skipped, string Name) Run(string id, BookmarkStore store)
-    {
-        var src = Sources().FirstOrDefault(s => s.Id == id && File.Exists(s.Path)) ?? throw new InternalApi.ApiException("That browser's data wasn't found.");
-        var root = store.AddFolder("Imported from " + src.Name);
-        return src.Firefox ? ImportFirefox(src, store, root) : ImportChromium(src, store, root);
-    }
-
-    private static (int, int, string) ImportChromium(Source src, BookmarkStore store, long root)
-    {
-        int added = 0, skipped = 0;
-        var tmp = Path.Combine(Path.GetTempPath(), "wiisb-import-" + Guid.NewGuid().ToString("N") + ".json");
-        try
-        {
-            File.Copy(src.Path, tmp, true);
-            using var doc = JsonDocument.Parse(File.ReadAllText(tmp));
-            if (!doc.RootElement.TryGetProperty("roots", out var roots)) return (0, 0, src.Name);
-            void Walk(JsonElement node, long parent, int depth)
+            var name = found.Count(s => s.Browser == source.Browser) > 1 ? $"{source.Browser} ({source.Profile})" : source.Browser;
+            int added = 0, pages = 0;
+            string error = "";
+            try
             {
-                if (depth > 20 || !node.TryGetProperty("children", out var kids) || kids.ValueKind != JsonValueKind.Array) return;
-                foreach (var k in kids.EnumerateArray())
-                {
-                    var type = k.TryGetProperty("type", out var t) ? t.GetString() : "";
-                    var name = k.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                    if (type == "folder") Walk(k, store.AddFolder(string.IsNullOrWhiteSpace(name) ? "Folder" : name, parent), depth + 1);
-                    else if (type == "url" && k.TryGetProperty("url", out var u) && Uri.TryCreate(u.GetString(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") { store.Add(uri.AbsoluteUri, name, parent); added++; }
-                    else skipped++;
-                }
+                if (bookmarks && source.HasBookmarks) added = data.Bookmarks.ImportTree("Imported from " + name, BrowserImport.ReadBookmarks(source)).Added;
+                if (history && source.HasHistory && data.History is { } store) pages = store.Import(BrowserImport.ReadHistory(source));
             }
-            foreach (var r in roots.EnumerateObject().Where(r => r.Value.ValueKind == JsonValueKind.Object)) Walk(r.Value, root, 0);
-        }
-        catch (Exception ex) when (ex is JsonException or IOException) { throw new InternalApi.ApiException("Couldn't read that browser's bookmarks: " + ex.Message); }
-        finally { try { File.Delete(tmp); } catch (IOException) { } }
-        return (added, skipped, src.Name);
-    }
-
-    private static (int, int, string) ImportFirefox(Source src, BookmarkStore store, long root)
-    {
-        int added = 0, skipped = 0;
-        var tmp = Path.Combine(Path.GetTempPath(), "wiisb-ff-" + Guid.NewGuid().ToString("N") + ".sqlite");
-        try
-        {
-            File.Copy(src.Path, tmp, true);
-            foreach (var ext in new[] { "-wal", "-shm" }) if (File.Exists(src.Path + ext)) File.Copy(src.Path + ext, tmp + ext, true);
-            using var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = tmp, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
-            conn.Open();
-            var nodes = new List<(long Id, long Parent, int Type, string Title, string? Url)>();
-            using (var cmd = conn.CreateCommand())
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or SqliteException)
             {
-                cmd.CommandText = "SELECT b.id, b.parent, b.type, COALESCE(b.title,''), p.url FROM moz_bookmarks b LEFT JOIN moz_places p ON p.id = b.fk ORDER BY b.parent, b.position";
-                using var r = cmd.ExecuteReader();
-                while (r.Read()) nodes.Add((r.GetInt64(0), r.GetInt64(1), r.GetInt32(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4)));
+                AppLog.Warn($"import from {source.Id}: {ex.Message}");
+                error = $"Couldn't read it. Close {source.Browser} and try again.";
             }
-            void Walk(long firefoxParent, long ours, int depth)
-            {
-                if (depth > 20) return;
-                foreach (var n in nodes.Where(n => n.Parent == firefoxParent))
-                {
-                    if (n.Type == 2) Walk(n.Id, store.AddFolder(string.IsNullOrWhiteSpace(n.Title) ? "Folder" : n.Title, ours), depth + 1);
-                    else if (n.Type == 1 && Uri.TryCreate(n.Url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") { store.Add(uri.AbsoluteUri, n.Title, ours); added++; }
-                    else if (n.Type == 1) skipped++;
-                }
-            }
-            Walk(1, root, 0); // 1 = Firefox's root folder
+            results.Add(new Result(name, added, pages, error));
         }
-        catch (Exception ex) when (ex is SqliteException or IOException) { throw new InternalApi.ApiException("Couldn't read Firefox's bookmarks: " + ex.Message); }
-        finally { foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(tmp) + "*")) { try { File.Delete(f); } catch (IOException) { } } }
-        return (added, skipped, src.Name);
+        return results;
     }
 }

@@ -35,7 +35,7 @@ public sealed class InternalPages
             case "" or "index.html":
                 e.Response = FromResource(env, "internal/internal.html", "text/html; charset=utf-8");
                 break;
-            case "internal.js" or "pages-a.js" or "pages-b.js" or "pages-c.js" or "boot.js":
+            case "internal.js" or "pages-a.js" or "pages-b.js" or "pages-c.js" or "pages-import.js" or "boot.js":
                 e.Response = FromResource(env, "internal/" + path, "text/javascript; charset=utf-8");
                 break;
             case "internal.css":

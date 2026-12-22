@@ -145,18 +145,13 @@ public partial class MainWindow
             catch (Exception ex) { AppLog.Error("panel", ex); _panelViews.Remove(key); PanelWebHost.Children.Remove(view.Control); view.Dispose(); ShowToast("The panel couldn't start."); return; }
             view.Navigate(url);
         }
-        bool wasOpen = _activePanelKey is not null;
         foreach (var other in _panelViews.Values) other.View.Control.Visibility = other == pv ? Visibility.Visible : Visibility.Collapsed;
         _activePanelKey = key;
         PanelTitle.Text = title;
         double w = Math.Clamp(Data.Settings.GetInt(SettingKeys.SidebarPanelWidth, 380), 280, 760);
         ColSplitPanel.Width = new GridLength(5);
-        if (wasOpen) { ColPanel.MinWidth = 280; ColPanel.Width = new GridLength(w); }
-        else
-        {
-            ColPanel.MinWidth = 0;   // the minimum would stop the slide from starting at zero
-            Motion.SlideColumn(ColPanel, w, () => ColPanel.MinWidth = 280);
-        }
+        ColPanel.MinWidth = 280;
+        ColPanel.Width = new GridLength(w);
     }
 
     private void ClosePanel()
@@ -164,11 +159,8 @@ public partial class MainWindow
         _activePanelKey = null;
         ColPanel.MinWidth = 0;
         ColSplitPanel.Width = new GridLength(0);
-        Motion.SlideColumn(ColPanel, 0, () =>
-        {
-            // Only hide the pages once the panel has gone, and only if no other panel was opened meanwhile.
-            if (_activePanelKey is null) foreach (var p in _panelViews.Values) p.View.Control.Visibility = Visibility.Collapsed;
-        }, 200);
+        ColPanel.Width = new GridLength(0);
+        foreach (var p in _panelViews.Values) p.View.Control.Visibility = Visibility.Collapsed;
     }
 
     private PanelView? ActivePanel => _activePanelKey is not null && _panelViews.TryGetValue(_activePanelKey, out var p) ? p : null;
@@ -218,6 +210,32 @@ public partial class MainWindow
 
     private void NewWorkspace_Click(object sender, RoutedEventArgs e) => CreateWorkspaceDialog();
 
+    private void ShowWorkspace()
+    {
+        if (Tabs.ActiveWorkspace is not { } w) return;
+        _tabPanel.SetWorkspace(w.Icon, w.Name);
+        WorkspaceChip.Content = w.Icon;
+        WorkspaceChip.ToolTip = $"Workspace: {w.Name}";
+    }
+
+    private void WorkspaceChip_Click(object sender, RoutedEventArgs e) => ShowWorkspaceMenu((FrameworkElement)sender);
+
+    private void ShowWorkspaceMenu(FrameworkElement anchor)
+    {
+        var active = Tabs.ActiveWorkspace;
+        var m = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var w in Tabs.Workspaces)
+        {
+            var workspace = w;
+            m.Items.Add(Item($"{(w == active ? "✓  " : "     ")}{w.Icon}  {w.Name}", () => Tabs.SwitchWorkspace(workspace)));
+        }
+        m.Items.Add(new Separator());
+        m.Items.Add(Item("New workspace…", CreateWorkspaceDialog, "\uE710"));
+        m.Items.Add(Item("Edit this workspace…", () => EditWorkspace(active), "\uE70F"));
+        m.Items.Add(Item("Delete this workspace…", () => DeleteWorkspace(active), "\uE74D", null, Tabs.Workspaces.Count > 1));
+        m.IsOpen = true;
+    }
+
     public void CreateWorkspaceDialog()
     {
         var name = Dialogs.Input(this, "New workspace", "Workspace name (for example Work, Study, Gaming)", "", 24);
@@ -235,7 +253,7 @@ public partial class MainWindow
         var icon = Dialogs.Input(this, "Edit workspace", "Icon (emoji)", w.Icon, 4);
         w.Name = name.Trim();
         if (!string.IsNullOrWhiteSpace(icon)) w.Icon = icon.Trim();
-        _tabPanel.SetWorkspace(Tabs.ActiveWorkspace.Icon, Tabs.ActiveWorkspace.Name);
+        ShowWorkspace();
         ScheduleSave();
     }
 

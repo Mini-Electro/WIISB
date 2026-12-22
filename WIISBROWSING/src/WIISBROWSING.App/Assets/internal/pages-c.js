@@ -76,8 +76,8 @@ WB.pages.search = async function (root, ctx) {
     const web = await api('search.web', { q: query });
     skel.remove();
     clear(status);
-    results = web.results; card = web.card;
-    renderCard();
+    results = web.results;
+    api('search.card', { q: query }).then((c) => { card = c; renderCard(); }).catch(() => { /* the results stand on their own */ });
     for (const n of web.notes || []) status.append(el('div', { class: 'sr-note warn', text: n }));
     if (!web.webCount && !(web.notes || []).length) status.append(el('div', { class: 'sr-note', text: 'The web sources had nothing for this search.' }));
     render(true);
@@ -155,11 +155,9 @@ WB.pages.search = async function (root, ctx) {
     const forget = (k.index || k.crawl) ? el('button', { class: 'btn ghost sr-forget', type: 'button', title: 'Remove this page from WIISB Search (history is not changed)', text: 'Forget',
       onclick: async (e) => {
         e.preventDefault();
-        const row = e.target.closest('.sr-item');
-        row.classList.add('leaving');
         const s = await guard(() => api('search.forget', { url: r.url }));
         if (s) { stats = s; }
-        setTimeout(() => { results = results.filter((x) => x !== r); render(); renderFoot(); }, 220 * (WB.anim ?? 1));
+        results = results.filter((x) => x !== r); render(); renderFoot();
       } }) : null;
 
     return el('article', { class: 'sr-item', style: { '--i': Math.min(i, 14) } },
@@ -232,7 +230,7 @@ WB.pages.search = async function (root, ctx) {
     clear(foot);
     if (!stats) return;
     const line = el('div', { class: 'sr-facts' });
-    line.append(el('span', {}, el('b', { class: 'sr-num', 'data-to': String(stats.indexed), text: '0' }), ' pages in your index'));
+    line.append(el('span', {}, el('b', { class: 'sr-num', text: num(stats.indexed) }), ' pages in your index'));
     line.append(el('span', { class: 'muted', text: stats.indexOn ? '· new pages are added as you browse' : '· indexing is off' }));
     if (stats.indexed > 0 && !stats.isPrivate) line.append(el('button', { class: 'btn ghost', type: 'button', text: 'Clear index', onclick: async () => {
       if (!(await confirm2('Clear the search index?', 'WIISB Search forgets the text of every page it saved. Your history and bookmarks are not touched.', 'Clear index'))) return;
@@ -244,7 +242,6 @@ WB.pages.search = async function (root, ctx) {
     foot.append(el('p', { class: 'muted small sr-privacy', text: stats.isPrivate
       ? 'Private window: this search and the pages you open are not saved or indexed.'
       : 'Your index stays on this PC, and so does WIISB Search\'s own web index: searching either sends nothing anywhere. Web results from Bing and Wikipedia send only your search words, with no cookies or account, and ads and tracking links are removed. Sign-in, mail and payment pages are never indexed.' }));
-    for (const n of foot.querySelectorAll('.sr-num')) countUp(n);
   }
 
   // ---- WIISB Search's own web index: the crawler's status, and the few things you can do about it from here ----
@@ -302,12 +299,4 @@ WB.pages.search = async function (root, ctx) {
     return box;
   }
 
-
-  function countUp(node) {
-    const to = Number(node.dataset.to) || 0;
-    if (!WB.anim || to < 2) { node.textContent = to.toLocaleString(); return; }
-    const t0 = performance.now(), dur = 600 * WB.anim;
-    const step = (t) => { const p = Math.min(1, (t - t0) / dur); node.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString(); if (p < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  }
 };

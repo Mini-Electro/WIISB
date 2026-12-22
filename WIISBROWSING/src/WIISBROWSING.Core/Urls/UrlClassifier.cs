@@ -26,7 +26,7 @@ public static partial class UrlClassifier
     public static readonly IReadOnlySet<string> InternalPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "newtab", "settings", "history", "downloads", "bookmarks", "extensions", "performance",
-        "themes", "profiles", "about", "help", "notes", "error", "privacy", "tools", "reader", "search",
+        "themes", "profiles", "about", "help", "notes", "error", "privacy", "tools", "reader", "search", "import",
     };
 
     private static readonly HashSet<string> BlockedSchemes = new(StringComparer.OrdinalIgnoreCase)

@@ -21,9 +21,7 @@ public static class Dialogs
         var card = new Border { Margin = new Thickness(24), Padding = new Thickness(22), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Child = body };
         card.SetResourceReference(Border.BackgroundProperty, "SurfaceElevatedBrush");
         card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
-        card.SetResourceReference(UIElement.EffectProperty, "PanelShadow");
         win.Content = card;
-        win.Loaded += (_, _) => Services.Motion.Enter(card, 230, dy: 14, scaleFrom: 0.94);
         win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { win.DialogResult = false; e.Handled = true; } };
         return win;
     }

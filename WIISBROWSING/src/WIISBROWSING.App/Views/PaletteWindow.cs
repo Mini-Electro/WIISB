@@ -57,7 +57,6 @@ public sealed class PaletteWindow : Window
         var card = new Border { Margin = new Thickness(22), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), Child = stack };
         card.SetResourceReference(Border.BackgroundProperty, "SurfaceElevatedBrush");
         card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
-        card.SetResourceReference(UIElement.EffectProperty, "PanelShadow");
         Content = card;
 
         Loaded += (_, _) =>
@@ -67,7 +66,6 @@ public sealed class PaletteWindow : Window
             _input.Focus();
             _input.CaretIndex = _input.Text.Length;
             Refresh();
-            Services.Motion.Enter(card, 210, dy: -12, scaleFrom: 0.96);
         };
         _input.TextChanged += (_, _) => { hint.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Refresh(); };
         PreviewKeyDown += OnKey;

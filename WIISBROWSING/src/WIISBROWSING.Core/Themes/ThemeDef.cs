@@ -79,6 +79,9 @@ public static partial class ThemeCatalog
 
     public static readonly IReadOnlyList<ThemeDef> BuiltIn = new[]
     {
+        // The default look: neutral dark, one clear blue, the selected tab joined to the toolbar.
+        T("graphite", "Graphite", true, "#1C1D21", "#222327", "#131417", "#131417", "#26282E", "#2A2C32", "#3D7DFF", "#8DB4FF", "#F2F3F5", "#9BA0AB", "#FFFFFF17", "#17181C", "#26282E", "#17181C", 10),
+        T("paper", "Paper", false, "#FFFFFF", "#F4F5F7", "#DFE2E8", "#DFE2E8", "#FFFFFF", "#FFFFFF", "#2563EB", "#1D4ED8", "#16181D", "#5C6270", "#16181D1A", "#EFF1F4", "#FFFFFF", "#FAFBFC", 10),
         T("midnight", "WIISB Midnight", true, "#090A0F", "#11131B", "#0E1018", "#191C27", "#252A3D", "#202433", "#8B5CF6", "#A78BFA", "#F8FAFC", "#94A3B8", "#FFFFFF1F", "#161926", "#0E1018", "#0B0C14", 14, "gradient"),
         T("opera-purple", "Opera-Inspired Purple", true, "#0C0A14", "#15121F", "#100D1A", "#1D1830", "#2B2347", "#241E3A", "#A855F7", "#C084FC", "#FAF5FF", "#A599C4", "#FFFFFF1F", "#1A1528", "#100D1A", "#0E0B18", 14),
         T("oled", "OLED Black", true, "#000000", "#080808", "#000000", "#101010", "#1C1C1C", "#141414", "#8B5CF6", "#6366F1", "#FFFFFF", "#8A8A8A", "#FFFFFF1A", "#0C0C0C", "#000000", "#000000", 12),
@@ -88,7 +91,6 @@ public static partial class ThemeCatalog
         T("emerald", "Emerald", true, "#04100C", "#08201A", "#06150F", "#0E2A21", "#16402F", "#12332A", "#10B981", "#34D399", "#ECFDF5", "#8FB9A8", "#FFFFFF1F", "#0A241C", "#06150F", "#04100C", 12),
         T("sakura", "Sakura", false, "#FDF2F6", "#FFF8FA", "#F9E4EC", "#FBEAF1", "#FFFFFF", "#FFFFFF", "#EC4899", "#F472B6", "#4A1D32", "#9A6A80", "#4A1D321F", "#FFFFFF", "#FCEFF4", "#FFF5F8", 16),
         T("sunset", "Sunset", true, "#140A0A", "#201010", "#190C0C", "#2D1816", "#43241C", "#37201A", "#FB923C", "#FBBF24", "#FFF7ED", "#C9A58C", "#FFFFFF1F", "#271412", "#190C0C", "#140A0A", 14, "gradient"),
-        T("graphite", "Graphite", true, "#121315", "#1A1C1F", "#151618", "#212327", "#2D3036", "#272A2F", "#94A3B8", "#CBD5E1", "#F1F5F9", "#8B95A5", "#FFFFFF1F", "#1E2024", "#151618", "#121315", 8),
         T("neon-gaming", "Neon Gaming", true, "#05030A", "#0B0716", "#080512", "#130C26", "#201240", "#190F33", "#FA1E4E", "#FF6B9D", "#FFFFFF", "#A89CC8", "#FA1E4E40", "#0F0A1F", "#080512", "#05030A", 6, "particles", "Bahnschrift"),
         T("frosted", "Frosted Glass", true, "#10141C", "#1A202C", "#141922", "#232B3A", "#344058", "#2B3548", "#7DD3FC", "#BAE6FD", "#F0F9FF", "#9DB2C8", "#FFFFFF33", "#1E2636", "#141922", "#10141C", 18, "gradient"),
         T("minimal-light", "Minimal Light", false, "#F5F5F4", "#FAFAF9", "#ECECEA", "#EFEFED", "#FFFFFF", "#FFFFFF", "#111827", "#374151", "#111827", "#6B7280", "#1118271F", "#FFFFFF", "#F0F0EE", "#FAFAF9", 10),

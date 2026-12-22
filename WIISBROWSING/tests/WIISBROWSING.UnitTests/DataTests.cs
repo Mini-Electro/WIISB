@@ -251,13 +251,13 @@ public class SessionAndSettingsTests
     {
         using var p = ProfileData.OpenInMemory();
         var s = p.Settings;
-        Assert.Equal("vertical-left", s.Get(SettingKeys.TabLayout));
+        Assert.Equal("horizontal", s.Get(SettingKeys.TabLayout));
         Assert.True(s.GetBool(SettingKeys.AdBlockEnabled));
         string? changed = null;
         s.Changed += k => changed = k;
-        s.Set(SettingKeys.TabLayout, "horizontal");
+        s.Set(SettingKeys.TabLayout, "vertical-left");
         Assert.Equal(SettingKeys.TabLayout, changed);
-        Assert.Equal("horizontal", s.Get(SettingKeys.TabLayout));
+        Assert.Equal("vertical-left", s.Get(SettingKeys.TabLayout));
         s.SetInt(SettingKeys.SleepMinutes, 5);
         Assert.Equal(5, s.GetInt(SettingKeys.SleepMinutes));
         s.SetJson(SettingKeys.StartupUrls, new[] { "https://a/", "https://b/" });

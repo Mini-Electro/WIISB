@@ -29,6 +29,52 @@ public sealed class HistoryStore
         });
     }
 
+    /// <summary>
+    /// Merges history read from another browser. A page already here keeps the larger visit count and the later date, so
+    /// importing the same data twice changes nothing. Returns how many pages were new.
+    /// </summary>
+    public int Import(IReadOnlyList<Import.ImportedVisit> visits)
+    {
+        long before = Count();
+        foreach (var chunk in visits.Chunk(1000))      // short transactions, so browsing carries on during a big import
+        {
+            _db.Transaction(tx =>
+            {
+                foreach (var v in chunk)
+                {
+                    if (!IsRecordable(v.Url)) continue;
+                    tx.Exec("""
+                        INSERT INTO history(url, title, visit_count, first_visit, last_visit) VALUES($u, $t, $n, $at, $at)
+                        ON CONFLICT(url) DO UPDATE SET visit_count = MAX(visit_count, $n), last_visit = MAX(last_visit, $at),
+                            title = CASE WHEN title = '' THEN $t ELSE title END
+                        """, ("$u", v.Url), ("$t", v.Title), ("$n", v.Visits), ("$at", v.LastVisitMs));
+                    // Clearing a time range removes pages with no visit rows, so each imported page needs one.
+                    tx.Exec("""
+                        INSERT INTO history_visits(history_id, visited_at, transition) SELECT id, $at, 'import' FROM history
+                        WHERE url = $u AND NOT EXISTS (SELECT 1 FROM history_visits v WHERE v.history_id = history.id AND v.visited_at = $at)
+                        """, ("$u", v.Url), ("$at", v.LastVisitMs));
+                }
+            });
+        }
+        return (int)(Count() - before);
+    }
+
+    /// <summary>Pages whose address or title contains every one of the words, most visited first.</summary>
+    public IReadOnlyList<HistoryEntry> Matching(IReadOnlyList<string> words, int limit = 30)
+    {
+        if (words.Count == 0) return Array.Empty<HistoryEntry>();
+        var args = new List<(string, object?)> { ("$n", limit) };
+        var where = new List<string>();
+        for (int i = 0; i < Math.Min(words.Count, 8); i++)
+        {
+            where.Add($"(url LIKE $w{i} ESCAPE '\\' OR title LIKE $w{i} ESCAPE '\\')");
+            args.Add(("$w" + i, Like(words[i])));
+        }
+        return _db.Query("SELECT id, url, title, visit_count, last_visit FROM history WHERE " + string.Join(" AND ", where)
+                         + " ORDER BY visit_count DESC, last_visit DESC LIMIT $n",
+            r => new HistoryEntry(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetInt64(4)), args.ToArray());
+    }
+
     public void UpdateTitle(string url, string? title)
     {
         if (string.IsNullOrWhiteSpace(title) || !IsRecordable(url)) return;

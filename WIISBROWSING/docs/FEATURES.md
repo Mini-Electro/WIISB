@@ -27,7 +27,7 @@ the self-test only indirectly or not at all, so *not* proven. **Partial**: works
 | Feature | Status | Notes |
 |---|---|---|
 | Workspace sidebar + web-app shortcuts + side panels | Verified (layout) / Built (panels) | shortcuts use each site's own favicon; no partnerships implied |
-| Vertical tabs, compact rail, right side, horizontal, hidden | Verified (layout changes keep pages loaded) | |
+| Tabs on top (default), vertical tabs, compact rail, right side, hidden | Verified (layout changes keep pages loaded) | |
 | Resizable tab panel | Built | |
 | WIISB Clusters (manual + local suggestions) | Verified (logic) / Built (menus) | |
 | Workspaces create/edit/delete (asks what to do with tabs)/duplicate/hide/reorder | Verified (logic, switching, moving) / Built (dialogs) | |
@@ -35,7 +35,7 @@ the self-test only indirectly or not at all, so *not* proven. **Partial**: works
 | Tab search across windows, command bar (Ctrl+K), 116 commands | Verified (commands) / Built (palette window) | |
 | Keyboard shortcuts (all required), rebinding with conflicts | Verified (map) / Built (capture dialog) | page-focused shortcuts via engine hook (verified present) |
 | Themes: 14 built in + custom, editor, import/export, instant apply | Verified (apply/restore, validation) / Built (editor UI) | |
-| Animated new-tab backgrounds, wallpaper, Reduce motion | Built | |
+| New-tab wallpaper | Built | animated backgrounds and most motion were removed in 0.2.0 |
 | Onboarding, new-tab page, Speed Dial | Verified (renders, tiles) | |
 | Custom title bar with window buttons | Built | **no Windows 11 snap-layout flyout** on the maximize button; snapping by dragging works |
 
@@ -59,7 +59,8 @@ the self-test only indirectly or not at all, so *not* proven. **Partial**: works
 |---|---|---|
 | Reader mode, read aloud | Built | read aloud uses installed Windows voices |
 | Notes (Markdown preview, export), mini tools | Verified (pages load without errors) | |
-| Import bookmarks from Chrome/Edge/Brave/Opera/Vivaldi/Firefox, backup & restore | Built | not run against real browser data |
+| Import bookmarks and history from Chrome/Edge/Brave/Vivaldi/Chromium/Opera/Opera GX/Firefox | Unit-tested against made-up browser folders | not run against a real browser profile; no passwords or cookies |
+| Backup & restore | Built | |
 | Extensions (unpacked folders) | Built | no Web Store, no auto-update; **not tested with a real extension** |
 | Default-apps registration (installer) | Verified | does not change the default |
 

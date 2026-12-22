@@ -7,6 +7,7 @@ namespace WIISBROWSING.App.Views;
 public partial class VerticalTabPanel : UserControl
 {
     public event Action? NewTabRequested;
+    public event Action<FrameworkElement>? WorkspaceRequested;
     public event Action? SearchRequested;
     public event Action? ClusterMenuRequested;
     public event Action? CollapseRequested;
@@ -34,6 +35,7 @@ public partial class VerticalTabPanel : UserControl
         WsName.Text = name;
     }
 
+    private void Workspace_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => WorkspaceRequested?.Invoke(HeaderTitle);
     private void NewTab_Click(object sender, RoutedEventArgs e) => NewTabRequested?.Invoke();
     private void Search_Click(object sender, RoutedEventArgs e) => SearchRequested?.Invoke();
     private void Cluster_Click(object sender, RoutedEventArgs e) => ClusterMenuRequested?.Invoke();

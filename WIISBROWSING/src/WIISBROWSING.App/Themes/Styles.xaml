@@ -14,45 +14,31 @@
         <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
     </Style>
 
-    <!-- ===== Icon button (round-cornered, animated hover) ===== -->
+    <!-- ===== Icon button. Hover and press are instant: nothing in the toolbar waits on an animation. ===== -->
     <Style x:Key="IconButton" TargetType="Button">
-        <Setter Property="Width" Value="34"/>
-        <Setter Property="Height" Value="34"/>
+        <Setter Property="Width" Value="32"/>
+        <Setter Property="Height" Value="32"/>
         <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
-        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="FontSize" Value="14"/>
         <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Focusable" Value="True"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid x:Name="root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
-                        <Grid.RenderTransform><ScaleTransform x:Name="press" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+                    <Grid Background="Transparent">
                         <Border x:Name="hover" CornerRadius="{DynamicResource CornerSmall}" Background="{DynamicResource HoverBrush}" Opacity="0"/>
                         <Border x:Name="focus" CornerRadius="{DynamicResource CornerSmall}" BorderThickness="2" BorderBrush="{DynamicResource AccentPrimaryBrush}" Opacity="0"/>
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                            <Setter TargetName="hover" Property="Opacity" Value="1"/>
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Opacity" Value="1"/></Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="hover" Property="Opacity" Value="0.6"/>
-                            <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                                <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleX" To="0.84" Duration="0:0:0.06"/>
-                                <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleY" To="0.84" Duration="0:0:0.06"/>
-                            </Storyboard></BeginStoryboard></Trigger.EnterActions>
-                            <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                                <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.9"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                                <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.9"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                            </Storyboard></BeginStoryboard></Trigger.ExitActions>
-                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="hover" Property="Opacity" Value="0.55"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -71,39 +57,26 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
         <Setter Property="Padding" Value="14,7"/>
-        <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid RenderTransformOrigin="0.5,0.5">
-                        <Grid.RenderTransform><ScaleTransform x:Name="press" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+                    <Grid>
                         <Border x:Name="bg" CornerRadius="{DynamicResource CornerSmall}" Background="{TemplateBinding Background}"/>
                         <Border x:Name="hover" CornerRadius="{DynamicResource CornerSmall}" Background="{DynamicResource HoverBrush}" Opacity="0"/>
                         <Border x:Name="focus" CornerRadius="{DynamicResource CornerSmall}" BorderThickness="2" BorderBrush="{DynamicResource AccentSecondaryBrush}" Opacity="0"/>
-                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
                     </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.1"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
-                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="Opacity" Value="1"/></Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Opacity" Value="1"/></Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                                <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleX" To="0.95" Duration="0:0:0.06"/>
-                                <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.06"/>
-                            </Storyboard></BeginStoryboard></Trigger.EnterActions>
-                            <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                                <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.26"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.8"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                                <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.26"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.8"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                            </Storyboard></BeginStoryboard></Trigger.ExitActions>
-                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="hover" Property="Opacity" Value="0.55"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
 
     <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource PillButton}">
@@ -217,7 +190,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
-                    <Border Margin="10" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="5" Effect="{DynamicResource PanelShadow}">
+                    <Border Margin="10" CornerRadius="{DynamicResource CornerMedium}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="5">
                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
                     </Border>
                 </ControlTemplate>
@@ -240,8 +213,8 @@
                             <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="24,0,0,0" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center"/>
                         </Grid>
                         <Path x:Name="arrow" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Data="M0,0 L4,4 L0,8" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.4"/>
-                        <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-6" IsOpen="{TemplateBinding IsSubmenuOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-                            <Border CornerRadius="{DynamicResource CornerMedium}" Margin="10" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="5" Effect="{DynamicResource PanelShadow}">
+                        <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-6" IsOpen="{TemplateBinding IsSubmenuOpen}" AllowsTransparency="True" Focusable="False">
+                            <Border CornerRadius="{DynamicResource CornerMedium}" Margin="10" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="5">
                                 <StackPanel IsItemsHost="True"/>
                             </Border>
                         </Popup>
@@ -306,9 +279,7 @@
                     <StackPanel Orientation="Horizontal" Background="Transparent">
                         <Grid Width="38" Height="22">
                             <Border x:Name="track" CornerRadius="11" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"/>
-                            <Ellipse x:Name="knob" Width="14" Height="14" Fill="{DynamicResource TextMutedBrush}" HorizontalAlignment="Left" Margin="4,0,0,0">
-                                <Ellipse.RenderTransform><TranslateTransform x:Name="knobMove" X="0"/></Ellipse.RenderTransform>
-                            </Ellipse>
+                            <Ellipse x:Name="knob" Width="14" Height="14" Fill="{DynamicResource TextMutedBrush}" HorizontalAlignment="Left" Margin="4,0,0,0"></Ellipse>
                         </Grid>
                         <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
                     </StackPanel>
@@ -316,8 +287,7 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="track" Property="Background" Value="{DynamicResource AccentPrimaryBrush}"/>
                             <Setter TargetName="knob" Property="Fill" Value="White"/>
-                            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="knobMove" Storyboard.TargetProperty="X" To="16" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.7"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="knobMove" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.7"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                            <Setter TargetName="knob" Property="Margin" Value="20,0,0,0"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -325,7 +295,7 @@
         </Setter>
     </Style>
 
-    <!-- Indeterminate loading bar: a purple sliver sweeping along a track. -->
+    <!-- Indeterminate loading bar: a sliver on a track. -->
     <Style x:Key="LoadingBar" TargetType="Border">
         <Setter Property="Height" Value="2"/>
         <Setter Property="ClipToBounds" Value="True"/>

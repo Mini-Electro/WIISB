@@ -26,15 +26,16 @@ WB.pages.settings = async function (root, ctx) {
     ]; },
     appearance: () => [
       row('Themes', 'Fifteen themes, a colour editor, import and export — all free.', el('a', { class: 'btn accent', href: 'wiisb://themes/', text: 'Open themes' })),
-      sw('ui.reduceMotion', 'Reduce motion', 'Turns off decorative animation and animated backgrounds.'),
-      sw('perf.gaming', 'Gaming mode', 'Calmer animations and quicker tab sleeping. It only tunes WIISBROWSING — it never touches your games.'),
+      sw('ui.reduceMotion', 'Reduce motion', 'Turns off the few remaining page animations.'),
+      sw('perf.gaming', 'Gaming mode', 'Puts background tabs to sleep sooner. It only tunes WIISBROWSING — it never touches your games.'),
       row('New tab background image', 'PNG, JPEG, WebP or BMP, up to 30 MB.', el('div', { class: 'row' }, btn('Choose image…', async () => { if (await guard(() => api('theme.pickWallpaper'))) toast('Background set. Open a new tab to see it.'); }), btn('Remove', async () => { await api('theme.clearWallpaper'); toast('Background removed.'); }, 'ghost'))),
       num('newtab.wallpaperBlur', 'Background blur', '0 to 30 pixels.', 0, 30),
       num('newtab.wallpaperDim', 'Background dimming', 'Percent, 0 to 90.', 0, 90),
       txt('newtab.userName', 'Name on the new tab page', 'Used for the greeting. Stays on this PC.'),
     ],
     tabs: () => [
-      sel('tabs.layout', 'Tab layout', 'Changing this never reloads your pages.', [['vertical-left', 'Vertical, left (default)'], ['vertical-right', 'Vertical, right'], ['horizontal', 'Horizontal, top'], ['compact', 'Compact vertical rail'], ['hidden', 'Hidden (keyboard only)']]),
+      sel('tabs.layout', 'Tab layout', 'Changing this never reloads your pages.', [['horizontal', 'On top (default)'], ['vertical-left', 'Vertical, left'], ['vertical-right', 'Vertical, right'], ['compact', 'Compact vertical rail'], ['hidden', 'Hidden (keyboard only)']]),
+      sw('ui.sidebar', 'App sidebar', 'A strip down the left with your workspaces and web apps.'),
       sw('tabs.previews', 'Tab preview cards', 'Hover a tab to see its last view. Previews live in memory only.'),
       sw('tabs.highlightRecent', 'Highlight recently used tabs', 'A small dot marks the last two tabs you used.'),
       sel('tabs.autoCluster', 'Tab clusters', 'Grouping always uses simple local rules — nothing is sent anywhere.', [['suggest', 'Suggest groups'], ['off', 'Only when I ask']]),
@@ -180,10 +181,8 @@ function capture(c, done) {
 function transferSection() {
   const box = el('div');
   (async () => {
-    const found = await api('import.detect');
-    box.append(el('h3', { text: 'Import bookmarks from another browser' }), el('p', { class: 'muted', text: 'WIISBROWSING only reads the other browser\'s bookmarks file (a copy of it) and never changes it. History, passwords and cookies are not imported.' }));
-    if (!found.length) box.append(el('p', { class: 'muted', text: 'No supported browsers were found on this PC.' }));
-    for (const b of found) box.append(el('div', { class: 'item' }, el('span', { class: 'grow', text: b.name }), el('button', { class: 'btn', text: 'Import bookmarks', onclick: async () => { const r = await guard(() => api('import.run', { id: b.id })); if (r) toast(`Imported ${r.added} bookmarks from ${r.name} (${r.skipped} skipped).`); } })));
+    box.append(el('h3', { text: 'Import from another browser' }), el('p', { class: 'muted', text: 'Bring over bookmarks and history from Chrome, Edge, Firefox, Opera, Brave or Vivaldi.' }),
+      el('a', { class: 'btn accent', href: 'wiisb://import/', text: 'Open the importer' }));
     box.append(el('h3', { text: 'Backup' }), el('p', { class: 'muted', text: 'A backup holds bookmarks, notes, Speed Dial, workspaces and custom themes. It does not contain cookies, passwords or history. Restoring merges — it never overwrites what you have.' }),
       el('div', { class: 'row' }, el('button', { class: 'btn accent', text: 'Create backup…', onclick: async () => { const r = await guard(() => api('backup.export')); if (r && r.saved) toast('Backup saved.'); } }),
         el('button', { class: 'btn', text: 'Restore from backup…', onclick: async () => { const r = await guard(() => api('backup.import')); if (r) toast(`Restored ${r.bookmarks} bookmarks, ${r.notes} notes and ${r.themes} themes.`); } }),
@@ -232,7 +231,6 @@ WB.pages.themes = async function (root) {
       el('div', { class: 'field' }, el('label', { text: 'Name' }), el('input', { type: 'text', value: draft.name, oninput: (e) => draft.name = e.target.value })),
       el('div', { class: 'grid' }, fields), num('Corner radius', 'cornerRadius', 0, 32, 1), num('Density (0.8 compact – 1.3 roomy)', 'density', 0.7, 1.4, 0.05), num('Shadow strength', 'shadowStrength', 0, 1, 0.05), num('Animation speed (0 = none)', 'animationScale', 0, 2, 0.1),
       el('div', { class: 'row' }, el('div', { class: 'field grow' }, el('label', { text: 'Font' }), el('select', { onchange: (e) => { draft.fontFamily = e.target.value; preview(); } }, ...['Segoe UI Variable Text', 'Segoe UI', 'Bahnschrift', 'Consolas', 'Georgia', 'Trebuchet MS', 'Verdana', 'Calibri'].map((f) => el('option', { value: f, text: f, selected: draft.fontFamily === f })))),
-        el('div', { class: 'field grow' }, el('label', { text: 'New tab animation' }), el('select', { onchange: (e) => draft.animated = e.target.value }, ...['none', 'gradient', 'stars', 'particles'].map((f) => el('option', { value: f, text: f, selected: draft.animated === f })))),
         el('label', { class: 'row' }, el('input', { type: 'checkbox', checked: draft.isDark, onchange: (e) => draft.isDark = e.target.checked }), el('span', { text: 'Dark theme' }))),
       el('div', { class: 'toolbar' }, el('button', { class: 'btn accent', text: 'Save and apply', onclick: async () => { const r = await guard(() => api('theme.save', { theme: draft })); if (r) { toast('Theme saved.'); location.reload(); } } }), el('button', { class: 'btn', text: 'Cancel', onclick: () => { draft = null; drawEditor(); } })));
     preview();

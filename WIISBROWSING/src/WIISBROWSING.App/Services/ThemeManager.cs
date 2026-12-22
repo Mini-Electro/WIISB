@@ -1,34 +1,24 @@
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using WIISBROWSING.Core.Data;
 using WIISBROWSING.Core.Themes;
 
 namespace WIISBROWSING.App.Services;
 
 /// <summary>
-/// Turns a <see cref="ThemeDef"/> into WPF resources. Brushes are created once and their colours are animated,
-/// so every control bound with DynamicResource follows a theme change instantly and without a restart.
+/// Turns a <see cref="ThemeDef"/> into WPF resources. Every control bound with DynamicResource follows a theme change
+/// at once and without a restart (cross-fading each colour made the whole window stutter).
 /// </summary>
 public sealed class ThemeManager
 {
     private readonly SettingsStore _settings;
-    // WPF freezes anything placed in application resources, so a theme change swaps in new frozen brushes
-    // (every DynamicResource follows) and animates by stepping the colours once per rendered frame.
-    private readonly Dictionary<string, Color> _colors = new();
-    private System.Diagnostics.Stopwatch? _tween;
-    private Dictionary<string, Color> _from = new(), _to = new();
-    private TimeSpan _tweenLength;
-
     public ThemeDef Current { get; private set; } = ThemeCatalog.Default;
     public event Action<ThemeDef>? Changed;
 
     public ThemeManager(SettingsStore appSettings)
     {
         _settings = appSettings;
-        foreach (var token in Tokens.All) { _colors[token] = Colors.Magenta; SetBrush(token, Colors.Magenta); }
-        Apply(Find(_settings.Get(SettingKeys.ThemeId)), animate: false);
+        Apply(Find(_settings.Get(SettingKeys.ThemeId)));
     }
 
     public IReadOnlyList<ThemeDef> Custom
@@ -47,7 +37,7 @@ public sealed class ThemeManager
     public void Select(string id)
     {
         _settings.Set(SettingKeys.ThemeId, id);
-        Apply(Find(id), animate: true);
+        Apply(Find(id));
     }
 
     public ThemeDef SaveCustom(ThemeDef theme)
@@ -71,20 +61,15 @@ public sealed class ThemeManager
 
     public bool ReduceMotion { get; set; }
 
-    public void Apply(ThemeDef theme, bool animate)
+    public void Apply(ThemeDef theme)
     {
         Current = theme;
         var res = Application.Current.Resources;
-        var duration = TimeSpan.FromMilliseconds(220 * Math.Max(0.1, theme.AnimationScale));
-        animate &= !ReduceMotion && theme.AnimationScale > 0.01;
-
-        var target = new Dictionary<string, Color>();
         foreach (var token in Tokens.All)
         {
             var (a, r, g, b) = ThemeCatalog.ParseColor(theme.Color(token));
-            target[token] = Color.FromArgb(a, r, g, b);
+            SetBrush(token, Color.FromArgb(a, r, g, b));
         }
-        StartTween(target, animate ? duration : TimeSpan.Zero);
 
         double radius = theme.CornerRadius;
         res["CornerLarge"] = new CornerRadius(radius);
@@ -97,10 +82,6 @@ public sealed class ThemeManager
         res["UiFontFamily"] = new FontFamily(theme.FontFamily + ", Segoe UI Variable Text, Segoe UI");
         res["AnimationFactor"] = ReduceMotion ? 0.0 : theme.AnimationScale;
 
-        var shadowColor = theme.IsDark ? Colors.Black : Color.FromRgb(0x20, 0x28, 0x40);
-        var shadow = new DropShadowEffect { Color = shadowColor, BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = 0.55 * theme.ShadowStrength * 1.6 };
-        shadow.Freeze();
-        res["PanelShadow"] = shadow;
         Changed?.Invoke(theme);
     }
 
@@ -110,38 +91,6 @@ public sealed class ThemeManager
         brush.Freeze();
         Application.Current.Resources[token + "Brush"] = brush;
     }
-
-    private void StartTween(Dictionary<string, Color> target, TimeSpan length)
-    {
-        if (_tween is not null) { CompositionTarget.Rendering -= OnRender; _tween = null; }
-        if (length <= TimeSpan.Zero)
-        {
-            foreach (var (token, c) in target) { _colors[token] = c; SetBrush(token, c); }
-            return;
-        }
-        _from = new Dictionary<string, Color>(_colors);
-        _to = target;
-        _tweenLength = length;
-        _tween = System.Diagnostics.Stopwatch.StartNew();
-        CompositionTarget.Rendering += OnRender;
-    }
-
-    private void OnRender(object? sender, EventArgs e)
-    {
-        if (_tween is null) return;
-        double t = Math.Min(1.0, _tween.Elapsed.TotalMilliseconds / _tweenLength.TotalMilliseconds);
-        double eased = 1 - Math.Pow(1 - t, 3);   // ease-out
-        foreach (var (token, to) in _to)
-        {
-            var from = _from[token];
-            var c = Color.FromArgb(Lerp(from.A, to.A, eased), Lerp(from.R, to.R, eased), Lerp(from.G, to.G, eased), Lerp(from.B, to.B, eased));
-            _colors[token] = c;
-            SetBrush(token, c);
-        }
-        if (t >= 1.0) { CompositionTarget.Rendering -= OnRender; _tween = null; }
-    }
-
-    private static byte Lerp(byte a, byte b, double t) => (byte)Math.Round(a + (b - a) * t);
 
     /// <summary>The tokens as CSS custom properties, for the internal pages (wiisb://…).</summary>
     public Dictionary<string, string> CssVariables(ThemeDef? t = null)

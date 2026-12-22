@@ -46,7 +46,6 @@ public partial class App : Application
         try
         {
             AppHost.Init(args.DataRoot);
-            Motion.Register();
             AppHost.SelfTestDir = args.SelfTest;
             AppHost.WebView2Version = version;
             var profile = args.ProfileId is not null && AppHost.Profiles.Get(args.ProfileId) is { } p ? p : AppHost.Profiles.EnsureDefault();
