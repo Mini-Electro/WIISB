@@ -1,0 +1,7 @@
+.toolchain/
+build/
+dist/
+*.user
+*.log
+.scratch/
+aqtinstall.log
