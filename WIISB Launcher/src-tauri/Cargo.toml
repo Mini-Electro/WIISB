@@ -1,6 +1,6 @@
 [package]
 name = "wiisb-launcher"
-version = "1.2.1"
+version = "1.2.2"
 description = "WIISB Launcher — a local PC game library launcher"
 authors = ["WIISB"]
 edition = "2021"

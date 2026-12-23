@@ -307,13 +307,24 @@ WB.pages.extensions = async function (root) {
     const r = await api('extensions.list'); clear(list);
     if (!r.available) list.append(el('p', { class: 'muted', text: 'Open a web page in a tab first — extensions are managed through a live page.' }));
     if (!r.extensions.length) list.append(el('div', { class: 'empty', text: 'No extensions are installed.' }));
-    for (const e of r.extensions) list.append(el('div', { class: 'item' }, el('div', { class: 'grow' }, el('div', { class: 'title', text: e.name }), el('div', { class: 'sub', text: 'ID ' + e.id + (e.permissions.length ? ' · permissions: ' + e.permissions.join(', ') : '') })),
+    for (const e of r.extensions) list.append(el('div', { class: 'item' }, el('div', { class: 'grow' }, el('div', { class: 'title', text: e.name }), el('div', { class: 'sub', text: (e.version ? 'Version ' + e.version + ' · ' : '') + (e.permissions.length ? e.permissions.join(' · ') : 'No special permissions') })),
+      e.popup ? el('button', { class: 'btn', text: 'Open', onclick: () => guard(() => api('extensions.open', { id: e.id })) }) : null,
+      e.settings ? el('button', { class: 'btn', text: 'Settings', onclick: () => guard(() => api('extensions.open', { id: e.id, settings: true })) }) : null,
       toggle(e.enabled, async (v) => { await guard(() => api('extensions.enable', { id: e.id, enabled: v })); }),
       el('button', { class: 'btn danger', text: 'Remove', onclick: async () => { if (await confirm2('Remove extension?', e.name, 'Remove')) { await guard(() => api('extensions.remove', { id: e.id })); draw(); } } })));
   };
-  root.append(el('div', { class: 'page' }, el('h1', { text: 'Extensions' }), el('p', { class: 'lead', text: 'Add unpacked Chromium extensions from a folder on your PC.' }),
-    el('div', { class: 'note', text: 'Honest limits: WIISBROWSING uses the WebView2 engine, which can load unpacked extensions with manifest version 2 or 3 but does not include the Chrome Web Store, automatic updates or every extension API (for example, toolbar buttons and some browser-level APIs are missing). Extensions are code that can read the pages you visit — only add ones you trust and have reviewed. No Chrome Web Store compatibility is claimed.' }),
-    el('div', { class: 'toolbar' }, el('button', { class: 'btn accent', text: 'Add unpacked extension…', onclick: async () => { const r = await guard(() => api('extensions.add')); if (r) { toast('Added ' + r.name); draw(); } } })), list));
+  const link = el('input', { type: 'text', placeholder: 'Paste the address of an extension’s store page', style: { flex: '1', minWidth: '280px' } });
+  const added = (r) => { if (r) { toast('Added ' + r.name); link.value = ''; draw(); } };
+  root.append(el('div', { class: 'page' }, el('h1', { text: 'Extensions' }), el('p', { class: 'lead', text: 'Add extensions from the Chrome Web Store or Microsoft Edge Add-ons.' }),
+    el('div', { class: 'toolbar' },
+      el('button', { class: 'btn accent', text: 'Chrome Web Store', onclick: () => open('https://chromewebstore.google.com/category/extensions', '_blank') }),
+      el('button', { class: 'btn accent', text: 'Microsoft Edge Add-ons', onclick: () => open('https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home', '_blank') })),
+    el('p', { class: 'muted', text: 'Open an extension’s page in a store and press “Add to WIISBROWSING” in the bar at the top. Or paste its address here:' }),
+    el('div', { class: 'toolbar' }, link,
+      el('button', { class: 'btn', text: 'Add', onclick: async () => added(await guard(() => api('extensions.addFromStore', { url: link.value }))) }),
+      el('button', { class: 'btn', text: 'Add from a folder…', onclick: async () => added(await guard(() => api('extensions.add'))) })),
+    list,
+    el('div', { class: 'note', text: 'Honest limits: the browser engine (WebView2) doesn’t have everything Chrome and Edge have, so some extensions work only partly or not at all. Extensions don’t update themselves here: to get a newer version, remove it and add it again (its settings are lost). Extensions can read the pages you visit — only add ones you trust.' })));
   draw();
 };
 
@@ -329,7 +340,7 @@ WB.pages.about = async function (root) {
 };
 
 WB.pages.help = async function (root) {
-  const done = ['Real web browsing on the Chromium engine (WebView2)', 'Vertical, horizontal, compact, right-side and hidden tab layouts without reloading pages', 'Workspaces and WIISB Clusters (manual + local suggestions)', 'Pinned tabs, drag to reorder, recently closed tabs, duplicate finder, tab search, sleeping tabs', 'Address bar with history, bookmark and open-tab suggestions; Ctrl+K command bar', 'History, bookmarks (import/export), downloads with pause/resume, session restore and crash recovery', 'Private windows with a separate throw-away data folder, profiles with separate data', 'Site permissions, certificate warnings from the engine, ad and tracker blocking by host', 'Themes (15 + editor), wallpaper, Speed Dial, reader mode, read aloud, notes, screenshots, find, print/PDF', 'WIISB Control: real memory and CPU of the browser\'s processes', 'Extensions: unpacked folders only (see the Extensions page)'];
+  const done = ['Real web browsing on the Chromium engine (WebView2)', 'Vertical, horizontal, compact, right-side and hidden tab layouts without reloading pages', 'Workspaces and WIISB Clusters (manual + local suggestions)', 'Pinned tabs, drag to reorder, recently closed tabs, duplicate finder, tab search, sleeping tabs', 'Address bar with history, bookmark and open-tab suggestions; Ctrl+K command bar', 'History, bookmarks (import/export), downloads with pause/resume, session restore and crash recovery', 'Private windows with a separate throw-away data folder, profiles with separate data', 'Site permissions, certificate warnings from the engine, ad and tracker blocking by host', 'Themes (15 + editor), wallpaper, Speed Dial, reader mode, read aloud, notes, screenshots, find, print/PDF', 'WIISB Control: real memory and CPU of the browser\'s processes', 'Extensions from the Chrome Web Store and Edge Add-ons (some work only partly)'];
   const notDone = ['Split-screen browsing', 'Translation (no translation engine is bundled; nothing is sent to a cloud service)', 'WIISB Assistant (AI) and any AI provider', 'Cloud sync (the browser is local-first)', 'A VPN (only a proxy setting exists, and it is not a VPN)', 'Mouse gestures', 'A built-in password manager (the engine\'s own save-and-fill is used)', 'Picture-in-picture beyond what the web page offers, annotation tools for screenshots, full-page screenshots', 'Tabs moved between windows keep their address, not their page history', 'Only the first window of a profile is saved and restored; extra windows are not'];
   root.append(el('div', { class: 'page' }, el('h1', { text: 'Help' }), el('p', { class: 'lead', text: 'What works today, and what doesn\'t. Nothing here is a mock-up.' }),
     el('h2', { text: 'Works' }), el('ul', {}, done.map((t) => el('li', { text: t }))), el('h2', { text: 'Not available (yet)' }), el('ul', {}, notDone.map((t) => el('li', { text: t }))),

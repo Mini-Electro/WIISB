@@ -60,7 +60,12 @@ install. The solution is `WIISBROWSING.sln`.
   profile of Chrome, Edge, Brave, Vivaldi, Chromium, Opera, Opera GX and Firefox. Passwords and cookies are **not** imported.
 * **15 themes** (14 built in + custom editor with live preview, import/export), wallpaper.
 * New-tab page with Speed Dial, workspace shortcuts, onboarding; reader mode, read aloud, notes (Markdown), screenshots,
-  find, print/PDF, mini tools; sidebar web apps in side panels; unpacked-extension support (limited, see docs).
+  find, print/PDF, mini tools; sidebar web apps in side panels; **extensions from the Chrome Web Store and
+  Microsoft Edge Add-ons**: open an extension's store page and press *Add to WIISBROWSING*.
+* **Extension limits:** the package's developer signature is checked before anything is installed, and you're shown what it can do
+  first. Popups open from the puzzle-piece button. The engine (WebView2) lacks parts of Chrome and Edge, so some extensions work
+  only partly; some popups (Dark Reader's, for one) can't tell which page you're on; extensions don't update themselves (remove and
+  add again, which loses their settings); they can't be added from private windows.
 
 ## Where things are
 
@@ -88,7 +93,7 @@ Last result on the release build and on the installed copy: **30 passed, 0 faile
 real-sites check was added).
 
 Not covered by automated checks (checked by eye only, or not at all): window snapping and multi-monitor/high-DPI moves, F11 and
-page fullscreen visuals, drag-and-drop gestures, adding an extension, importing from other browsers' real data, the crash-recovery
+page fullscreen visuals, drag-and-drop gestures, importing from other browsers' real data, the crash-recovery
 prompt, and DRM/streaming playback. See docs/FEATURES.md.
 
 ## Security in one paragraph

@@ -65,6 +65,7 @@ public partial class MainWindow
         ShieldBtn.Visibility = t.IsInternal ? Visibility.Collapsed : Visibility.Visible;
         UpdateShieldCount();
         UpdateZoomButton();
+        UpdateStoreBar();
         Title = (string.IsNullOrWhiteSpace(t.Title) ? t.DisplayTitle : t.Title) + (IsPrivate ? " — Private" : " — WIISBROWSING");
     }
 

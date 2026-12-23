@@ -306,6 +306,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -356,6 +357,7 @@
                     </Border>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                        <Button x:Name="ExtensionsBtn" Style="{StaticResource IconButton}" Content="&#xEA86;" ToolTip="Extensions" Visibility="Collapsed" Click="Extensions_Click"/>
                         <Grid>
                             <Button x:Name="DownloadsBtn" Style="{StaticResource IconButton}" Content="&#xE896;" ToolTip="Downloads (Ctrl+J)" Click="Downloads_Click"/>
                             <ProgressBar x:Name="DownloadsBar" Height="2" Width="20" VerticalAlignment="Bottom" Margin="0,0,0,3" Minimum="0" Maximum="1" Visibility="Collapsed" Foreground="{DynamicResource AccentSecondaryBrush}" Background="Transparent" BorderThickness="0" IsHitTestVisible="False"/>
@@ -399,8 +401,20 @@
                 </Grid>
             </Border>
 
+            <!-- shown on an extension store's page -->
+            <Border Grid.Row="4" x:Name="StoreBar" Visibility="Collapsed" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="0,0,0,2" Padding="14,9">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="StoreTitle" FontWeight="SemiBold" Style="{StaticResource BaseText}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="StoreText" Style="{StaticResource MutedText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" x:Name="StoreAdd" Style="{StaticResource AccentButton}" Content="Add to WIISBROWSING" Margin="10,0,0,0" Click="StoreAdd_Click"/>
+                </Grid>
+            </Border>
+
             <!-- find in page -->
-            <Border Grid.Row="4" x:Name="FindBar" Visibility="Collapsed" Background="{DynamicResource SurfaceElevatedBrush}" Padding="12,7" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+            <Border Grid.Row="5" x:Name="FindBar" Visibility="Collapsed" Background="{DynamicResource SurfaceElevatedBrush}" Padding="12,7" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
                 <StackPanel Orientation="Horizontal">
                     <Border CornerRadius="{DynamicResource CornerSmall}" Background="{DynamicResource BackgroundPrimaryBrush}" Width="300" Height="30" Padding="10,0">
                         <TextBox x:Name="FindBox" Style="{StaticResource FlatTextBox}" PreviewKeyDown="FindBox_PreviewKeyDown" TextChanged="FindBox_TextChanged"/>
@@ -414,7 +428,7 @@
             </Border>
 
             <!-- web area -->
-            <Grid Grid.Row="5" x:Name="WebArea" Background="{DynamicResource BackgroundPrimaryBrush}" Margin="0,0,0,0">
+            <Grid Grid.Row="6" x:Name="WebArea" Background="{DynamicResource BackgroundPrimaryBrush}" Margin="0,0,0,0">
                 <Grid x:Name="WebHost"/>
                 <!-- shown instead of the page when it can't be displayed (the web view is hidden then) -->
                 <Grid x:Name="StatusPanel" Visibility="Collapsed" Background="{DynamicResource BackgroundPrimaryBrush}">

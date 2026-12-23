@@ -61,7 +61,7 @@ the self-test only indirectly or not at all, so *not* proven. **Partial**: works
 | Notes (Markdown preview, export), mini tools | Verified (pages load without errors) | |
 | Import bookmarks and history from Chrome/Edge/Brave/Vivaldi/Chromium/Opera/Opera GX/Firefox | Unit-tested against made-up browser folders | not run against a real browser profile; no passwords or cookies |
 | Backup & restore | Built | |
-| Extensions (unpacked folders) | Built | no Web Store, no auto-update; **not tested with a real extension** |
+| Extensions from Chrome Web Store / Edge Add-ons, or a folder | Verified (uBlock Origin Lite, Dark Reader) | developer signature checked; some extensions work only partly; no auto-update; Dark Reader's popup can't see the current page; adding from a folder not re-tested |
 | Default-apps registration (installer) | Verified | does not change the default |
 
 ## WIISB Search

@@ -8,7 +8,7 @@
 | Footprint | App ≈ 140 MB self-contained; engine is shared with Edge | +200–300 MB engine in the installer |
 | Windows integration | Native HWND hosting, DPI, printing, PDF, downloads, permissions, DevTools, tracking prevention, profiles, in-private mode and extensions are first-class APIs | Most are wired by hand |
 | Extensions | Unpacked MV2/MV3 via `Profile.AddBrowserExtensionAsync` | Limited / manual |
-| Weaknesses | Not the full Edge browser: no Web Store, no sync, some browser-level features missing (documented) | More control, much more to own |
+| Weaknesses | Not the full Edge browser: stores don't install directly (WIISBROWSING fetches the packages itself), no sync, some browser-level features missing (documented) | More control, much more to own |
 
 Decision: WebView2. A security-critical engine that someone else patches is worth more than the extra control CEF offers, and every
 required capability that was built has a supported API. Where WebView2 can't do something, the app says so (see FEATURES.md).

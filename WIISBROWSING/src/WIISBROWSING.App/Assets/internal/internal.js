@@ -40,7 +40,7 @@ function api(cmd, args = {}) {
     const id = WB.nextId++;
     WB.pending.set(id, { resolve, reject });
     window.chrome.webview.postMessage({ id, cmd, args });
-    setTimeout(() => { if (WB.pending.has(id)) { WB.pending.delete(id); reject(new Error('The browser did not answer.')); } }, 60000);
+    setTimeout(() => { if (WB.pending.has(id)) { WB.pending.delete(id); reject(new Error('The browser did not answer.')); } }, cmd.startsWith('extensions.add') ? 900000 : 60000);   // a download, then a question
   });
 }
 

@@ -6,6 +6,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Web.WebView2.Core;
 using WIISBROWSING.App.Models;
 using WIISBROWSING.App.Views;
+using WIISBROWSING.Core.Addons;
 using WIISBROWSING.Core.Import;
 using WIISBROWSING.Core.Data;
 using WIISBROWSING.Core.Themes;
@@ -77,7 +78,23 @@ public static partial class InternalApi
                 return true;
             }
 
-            // ---- extensions (only what WebView2 supports: unpacked extensions) ---------------------------------------------------------------------
+            // ---- extensions: from the Chrome and Edge stores, or an unpacked folder ----------------------------------------------------------------
+            case "extensions.addFromStore":
+            {
+                var item = StoreLinks.Parse(S(a, "url")) ?? throw new ApiException("Paste the address of an extension's page in the Chrome Web Store or Microsoft Edge Add-ons.");
+                if (ExtensionInstaller.Paths(d.Settings).ContainsKey(item.Id)) throw new ApiException("That extension is already added.");
+                var name = await w.AddFromStoreAsync(item);
+                return name is null ? null : new { name };
+            }
+            case "extensions.open":
+            {
+                var ext = await FindExtensionAsync(w, S(a, "id")) ?? throw new ApiException("Extension not found.");
+                if (!ExtensionInstaller.Paths(d.Settings).TryGetValue(ext.Id, out var folder) || MainWindow.ReadExtension(folder) is not { } m) throw new ApiException("That extension has no page to open.");
+                bool settings = B(a, "settings");
+                var page = (settings ? m.OptionsPage : m.PopupPage) ?? throw new ApiException("That extension has no page to open.");
+                await w.OpenExtensionPageAsync(ext.Name, ext.Id, page, !settings);
+                return true;
+            }
             case "extensions.list": return await ListExtensionsAsync(w);
             case "extensions.add":
             {
@@ -95,6 +112,7 @@ public static partial class InternalApi
                 var paths = d.Settings.GetJson<Dictionary<string, string>>("ext.paths") ?? new();
                 paths[ext.Id] = dlg.FolderName;
                 d.Settings.SetJson("ext.paths", paths);
+                w.RefreshAfterExtensionChange();
                 return new { id = ext.Id, name = ext.Name };
             }
             case "extensions.enable":
@@ -107,6 +125,8 @@ public static partial class InternalApi
             {
                 var ext = await FindExtensionAsync(w, S(a, "id")) ?? throw new ApiException("Extension not found.");
                 await ext.RemoveAsync();
+                ExtensionInstaller.Forget(ext.Id, AppHost.Profiles.FolderPath(w.Profile), d.Settings);
+                w.RefreshAfterExtensionChange();
                 return true;
             }
 
@@ -149,22 +169,17 @@ public static partial class InternalApi
 
     private static async Task<object> ListExtensionsAsync(MainWindow w)
     {
-        var paths = w.Data.Settings.GetJson<Dictionary<string, string>>("ext.paths") ?? new();
+        var paths = ExtensionInstaller.Paths(w.Data.Settings);
         var list = new List<object>();
         foreach (var e in await ExtensionsAsync(w))
         {
-            string[] perms = Array.Empty<string>();
-            if (paths.TryGetValue(e.Id, out var folder) && File.Exists(Path.Combine(folder, "manifest.json")))
+            var m = paths.TryGetValue(e.Id, out var folder) ? MainWindow.ReadExtension(folder) : null;
+            if (m is null && !paths.ContainsKey(e.Id)) continue;       // the engine's own built-in components aren't the user's
+            list.Add(new
             {
-                try
-                {
-                    using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder, "manifest.json")));
-                    if (doc.RootElement.TryGetProperty("permissions", out var p) && p.ValueKind == JsonValueKind.Array)
-                        perms = p.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToArray();
-                }
-                catch (Exception ex) when (ex is JsonException or IOException) { }
-            }
-            list.Add(new { e.Id, e.Name, enabled = e.IsEnabled, permissions = perms });
+                e.Id, e.Name, enabled = e.IsEnabled, version = m?.Version ?? "", permissions = m?.Warnings ?? (IReadOnlyList<string>)Array.Empty<string>(),
+                popup = m?.PopupPage is not null, settings = m?.OptionsPage is not null,
+            });
         }
         return new { extensions = list, available = ProfileCore(w) is not null };
     }

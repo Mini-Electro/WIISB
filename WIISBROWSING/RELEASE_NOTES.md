@@ -1,3 +1,9 @@
+# WIISBROWSING 0.3.0
+
+* **Extensions from the Chrome Web Store and Microsoft Edge Add-ons.** Open an extension's page and press *Add to WIISBROWSING*.
+  You're shown what it can do before it's added. Its popup and settings are under the new puzzle-piece button.
+* Not every extension works fully in this engine, and they don't update themselves yet.
+
 # WIISBROWSING 0.2.1
 
 * **Tabs are back on the side**, with the sidebar for workspaces and web apps next to them. This is the default again.
