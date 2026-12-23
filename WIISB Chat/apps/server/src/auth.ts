@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { timingSafeEqual } from "node:crypto";
 import { hash, verify, Algorithm } from "@node-rs/argon2";
 import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
@@ -82,6 +83,15 @@ async function issue(db: Query, uid: string, sid: string) {
     )[0],
   };
 }
+function checkJoinCode(given = "") {
+  if (!config.joinCode) return;
+  if (!timingSafeEqual(Buffer.from(digest(given.trim())), Buffer.from(digest(config.joinCode))))
+    fail(
+      "invite_required",
+      "This server is invite-only. Paste your friend's invite link to create an account.",
+      403,
+    );
+}
 export async function authRoutes(app: FastifyInstance, { db, hub }: Services) {
   app.addHook("onRequest", async (req) => {
     const path = req.url.split("?")[0];
@@ -111,8 +121,10 @@ export async function authRoutes(app: FastifyInstance, { db, hub }: Services) {
         req,
         credentials.extend({
           displayName: z.string().trim().min(1).max(80).optional(),
+          joinCode: z.string().max(64).optional(),
         }),
       );
+      checkJoinCode(data.joinCode);
       const uid = id(),
         sid = id(),
         pw = await passwordHash(data.password);

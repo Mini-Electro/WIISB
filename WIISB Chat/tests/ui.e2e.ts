@@ -213,7 +213,7 @@ try {
         ap.getByText("A real community message", { exact: true }),
       ).toBeVisible();
       await ap
-        .getByRole("button", { name: "UI community", exact: true })
+        .locator(".workspace-title")
         .click();
       await ap.getByRole("button", { name: "Invites", exact: true }).click();
       await ap

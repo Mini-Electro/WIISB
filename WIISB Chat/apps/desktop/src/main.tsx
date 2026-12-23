@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./styles.css";
+import "./redesign.css";
 import { App } from "./App";
 import { AppContextMenu } from "./components/AppContextMenu";
 import { UpdateBar } from "./components/UpdateBar";

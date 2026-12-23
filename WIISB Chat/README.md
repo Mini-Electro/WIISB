@@ -4,6 +4,21 @@ A Windows desktop client and self-hostable communication server. All implemented
 
 **This is version 0.1.0, an early working release.** It implements real accounts, persistent direct/group/community messaging, friendship management, file sharing, roles, private channels, and a LiveKit media client. It does not yet implement every item in the supplied master brief. Read [feature status](docs/FEATURE_STATUS.md) for the exact remaining work and verification limits.
 
+## New in 0.2.0
+
+A new interface, an **Electricity** button (on PCs that have it installed), and hosting for friends.
+
+## Friends on other PCs
+
+Double-click **`Host WIISB Chat for Friends.cmd`** on the PC that runs the server. It downloads Cloudflare's tunnel program
+the first time (after asking), starts the server and prints an **invite link**, which is also put on your clipboard. Friends
+install WIISB Chat and paste the link into *Invite link* on the sign-in screen; only people with the link can sign up.
+
+* Your PC has to stay on with that window open. The address changes every time, so send the new link each time.
+* Calls are off while hosting this way (voice and video can't pass through the tunnel).
+* You keep connecting to `http://127.0.0.1:4310`.
+* The invite code is in `.data/join-code.txt`; delete that file to make old links stop working.
+
 ## Windows application
 
 The release copies are in `release/`:

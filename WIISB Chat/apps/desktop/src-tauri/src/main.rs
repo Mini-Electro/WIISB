@@ -15,6 +15,20 @@ fn vault_get()->Result<Option<String>,String> {
 fn vault_clear()->Result<(),String> {
  match entry()?.delete_credential() { Ok(())|Err(keyring::Error::NoEntry)=>Ok(()),Err(e)=>Err(e.to_string()) }
 }
+/// Electricity (a separate app) is started from its own fixed install folder, never from a path the page supplies.
+fn electricity_exe()->Option<std::path::PathBuf> {
+ let exe=std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Electricity").join("Electricity.exe");
+ exe.is_file().then_some(exe)
+}
+#[tauri::command]
+fn electricity_installed()->bool {electricity_exe().is_some()}
+#[tauri::command]
+fn open_electricity()->Result<(),String> {
+ let exe=electricity_exe().ok_or("Electricity is not installed on this PC.")?;
+ let mut run=std::process::Command::new(&exe);
+ if let Some(dir)=exe.parent() {run.current_dir(dir);}
+ run.spawn().map(|_|()).map_err(|e|e.to_string())
+}
 /// "Update automatically" is on unless this marker file exists in the app's data folder (the updater asks before every check).
 fn auto_update_marker(app:&tauri::AppHandle)->Option<std::path::PathBuf> {app.path().app_local_data_dir().ok().map(|d|d.join("auto-update-off"))}
 fn auto_update_on(app:&tauri::AppHandle)->bool {auto_update_marker(app).map_or(true,|p|!p.exists())}
@@ -67,7 +81,7 @@ fn main() {
    Ok(())
   })
   .on_window_event(|win,event|{if let tauri::WindowEvent::CloseRequested{api,..}=event {api.prevent_close();let _=win.hide();}})
-  .invoke_handler(tauri::generate_handler![vault_get,vault_set,vault_clear,updates::pending_update,updates::install_update,updates::check_for_updates,get_auto_update,set_auto_update])
+  .invoke_handler(tauri::generate_handler![vault_get,vault_set,vault_clear,updates::pending_update,updates::install_update,updates::check_for_updates,get_auto_update,set_auto_update,electricity_installed,open_electricity])
   .run(tauri::generate_context!()).expect("Unable to run WIISB Chat");
 }
 

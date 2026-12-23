@@ -8,6 +8,13 @@ No account, no ads, no subscription, no cloud. It is one `.exe` (plus the Qt DLL
 > [docs/M10K_CHECKLIST.md](docs/M10K_CHECKLIST.md); until you tick them, treat pen pressure and the express-key/ring workflow
 > as untested on real hardware. See [Tested and untested](#tested-and-untested).
 
+## Recording and text (0.4.0)
+
+* New pictures and animations are **recorded as you make them**: the artwork, layers, reference pictures and animation
+  frames. Use the **Recording** menu to watch it, save it as an MP4, pause it, or turn automatic recording off.
+  Recordings stay on your PC.
+* **Text tool** (T): click the picture and type. Each piece of text gets its own layer.
+
 ## Run it
 
 Portable build (no install): run `dist\WIISBPaint-portable\WIISBPaint.exe` (create it with the package step below).

@@ -19,7 +19,7 @@
 #include <memory>
 
 namespace wp {
-enum class Tool { Paint, Smudge, Erase, Fill, Eyedrop, SelRect, SelEllipse, Lasso, ColourSelect, LassoFill, Transform, Hand };
+enum class Tool { Paint, Smudge, Erase, Fill, Eyedrop, SelRect, SelEllipse, Lasso, ColourSelect, LassoFill, Transform, Hand, Text };
 enum class SamplingSource { CurrentLayer = 0, Composite = 1 };
 enum class FillSource { CurrentLayer = 0, Composite = 1, Marked = 2 };
 
@@ -67,6 +67,10 @@ struct DocSession {
     QString lastExportPath;
     QDateTime lastSaved;
     void markDirty() { dirty = true; ++dirtyRevision; }
+    // Process recording (see Recorder): where its pictures go, how many there are, and what the last one showed.
+    QString recDir, recSignature;
+    int recCount = 0;
+    bool recOn = false;
     // Reference picture shown behind the artwork. Set in the Reference panel, which also remembers it per project file.
     // Only the canvas view draws it: it is never part of the project, the undo history or an export.
     QString bgReferencePath;

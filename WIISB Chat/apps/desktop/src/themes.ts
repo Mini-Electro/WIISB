@@ -25,7 +25,20 @@ const base = {
   density: "comfortable" as const,
 };
 export const themes: Theme[] = [
-  // The default: Discord's familiar three-layer dark palette (rail < sidebar < chat) with its blurple accent.
+  // The default: deep indigo with a violet accent.
+  {
+    name: "Aurora",
+    accent: "#7c5cff",
+    background: "#0c0e1a",
+    panel: "#13162a",
+    surface: "#1e2240",
+    text: "#f3f4ff",
+    muted: "#9ca3c9",
+    fontSize: 14,
+    radius: 16,
+    reducedMotion: false,
+    density: "comfortable",
+  },
   {
     name: "Discord Dark",
     accent: "#5865f2",
@@ -116,7 +129,7 @@ export function savedThemes(): Theme[] {
   }
 }
 // Bump when the default look changes: people still on the *untouched* old default get the new one once.
-const LOOK = "discord-v1";
+const LOOK = "aurora-v1";
 export function loadTheme() {
   try {
     const stored = themeSchema.parse(
@@ -125,10 +138,12 @@ export function loadTheme() {
     if (localStorage.getItem("wiisb.look") !== LOOK) {
       localStorage.setItem("wiisb.look", LOOK);
       const untouchedOldDefault =
-        stored.name === "Midnight Purple" &&
-        stored.background === "#090a10" &&
-        stored.panel === "#11131d" &&
-        stored.accent === "#8b5cf6";
+        (stored.name === "Midnight Purple" &&
+          stored.background === "#090a10" &&
+          stored.accent === "#8b5cf6") ||
+        (stored.name === "Discord Dark" &&
+          stored.background === "#313338" &&
+          stored.accent === "#5865f2");
       if (untouchedOldDefault) return themes[0];
     }
     return stored;

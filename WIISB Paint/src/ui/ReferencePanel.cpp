@@ -149,6 +149,12 @@ void ReferencePanel::loadGallery() {
     if (count()) select(bg >= 0 ? bg : 0);
     else sync();
 }
+QStringList ReferencePanel::paths() const {
+    QStringList out;
+    for (int i = 0; i < m_list->count(); ++i) out << m_list->item(i)->data(Qt::UserRole).toString();
+    return out;
+}
+
 void ReferencePanel::saveGallery() const {
     QStringList paths;
     for (int i = 0; i < m_list->count(); ++i) paths << m_list->item(i)->data(Qt::UserRole).toString();

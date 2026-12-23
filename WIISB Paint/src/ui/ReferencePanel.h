@@ -27,6 +27,7 @@ public:
     int count() const;
     void select(int row);
     QString selectedPath() const;
+    QStringList paths() const;
     // Remembers this project's background picture; called after the project gets (or changes) its file name.
     void rememberFor(const DocSession* s) const;
     QCheckBox* backgroundBox() const { return m_behind; }

@@ -29,6 +29,7 @@ int main(int argc, char** argv) {
     QCommandLineOption animtest("anim-test", "Run the scripted animation session (simulated pen) and save results to <dir>.", "dir");
     QCommandLineOption starttest("start-test", "Run the scripted start-menu session and save results to <dir>.", "dir");
     QCommandLineOption reftest("ref-test", "Check reference pictures and the tablet on/off choice, save results to <dir>, and exit.", "dir");
+    QCommandLineOption rectest("record-test", "Check the process recording and the text tool, save results to <dir>, and exit.", "dir");
     QCommandLineOption perf("perf", "Measure stroke latency on a 3000x3000, 10-layer document; report goes to <dir>.", "dir");
     QCommandLineOption shot("screenshot", "Save a screenshot of the main window after start-up and exit.", "png");
     QCommandLineOption size("size", "Window size for --screenshot / --selftest, e.g. 1366x768.", "WxH", "1500x900");
@@ -41,6 +42,7 @@ int main(int argc, char** argv) {
     cli.addOption(animtest);
     cli.addOption(starttest);
     cli.addOption(reftest);
+    cli.addOption(rectest);
     cli.addOption(dshots);
     cli.addOption(size);
     cli.addOption(noRecover);
@@ -51,11 +53,11 @@ int main(int argc, char** argv) {
 
     // Scripted runs use their own settings folder, so they never touch your settings, recent files or recovery snapshots.
     const bool scripted = cli.isSet(selftest) || cli.isSet(shot) || cli.isSet(inktest) || cli.isSet(dshots) || cli.isSet(perf) ||
-                          cli.isSet(animtest) || cli.isSet(starttest) || cli.isSet(reftest);
+                          cli.isSet(animtest) || cli.isSet(starttest) || cli.isSet(reftest) || cli.isSet(rectest);
     if (scripted) {
         QStandardPaths::setTestModeEnabled(true);
         // One folder per kind of run, so different runs can go side by side without sharing settings.
-        for (const QCommandLineOption* o : {&selftest, &shot, &inktest, &dshots, &perf, &animtest, &starttest, &reftest})
+        for (const QCommandLineOption* o : {&selftest, &shot, &inktest, &dshots, &perf, &animtest, &starttest, &reftest, &rectest})
             if (cli.isSet(*o)) { QApplication::setApplicationName(QString(WP_APP_NAME) + " " + o->names().first()); break; }
     }
 
@@ -80,6 +82,7 @@ int main(int argc, char** argv) {
         if (cli.isSet(animtest)) return wp::runAnimTest(win, cli.value(animtest));
         if (cli.isSet(starttest)) return wp::runStartTest(win, cli.value(starttest));
         if (cli.isSet(reftest)) return wp::runReferenceTest(win, cli.value(reftest));
+        if (cli.isSet(rectest)) return wp::runRecordTest(win, cli.value(rectest));
         if (cli.isSet(perf)) return wp::runPerf(win, cli.value(perf));
         if (cli.isSet(dshots)) return wp::runDialogShots(win, cli.value(dshots));
         if (cli.isSet(inktest)) return wp::runInkInjectTest(win, cli.value(inktest));

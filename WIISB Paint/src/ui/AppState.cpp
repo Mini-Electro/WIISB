@@ -13,7 +13,7 @@ QString toolName(Tool t) {
     case Tool::Paint: return "paint"; case Tool::Smudge: return "smudge"; case Tool::Erase: return "erase";
     case Tool::Fill: return "fill"; case Tool::Eyedrop: return "eyedrop"; case Tool::SelRect: return "selrect";
     case Tool::SelEllipse: return "selellipse"; case Tool::Lasso: return "lasso"; case Tool::ColourSelect: return "wand";
-    case Tool::LassoFill: return "lassofill"; case Tool::Transform: return "transform"; case Tool::Hand: return "hand";
+    case Tool::LassoFill: return "lassofill"; case Tool::Transform: return "transform"; case Tool::Hand: return "hand"; case Tool::Text: return "text";
     }
     return "paint";
 }

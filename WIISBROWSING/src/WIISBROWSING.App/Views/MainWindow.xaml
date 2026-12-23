@@ -284,6 +284,7 @@
                     </StackPanel>
                 </ScrollViewer>
                 <StackPanel Grid.Row="4" Margin="0,0,0,8">
+                    <Button x:Name="ElectricityBtn" Style="{StaticResource IconButton}" Width="40" Content="&#xE945;" Foreground="#FACC15" ToolTip="Open Electricity" Click="Electricity_Click" Margin="0,1" Visibility="Collapsed"/>
                     <Button Style="{StaticResource IconButton}" Width="40" Content="&#xE734;" ToolTip="Bookmarks" Click="PanelBookmarks_Click" Margin="0,1"/>
                     <Button Style="{StaticResource IconButton}" Width="40" Content="&#xE81C;" ToolTip="History (Ctrl+H)" Click="PanelHistory_Click" Margin="0,1"/>
                     <Button Style="{StaticResource IconButton}" Width="40" Content="&#xE70B;" ToolTip="Notes" Click="PanelNotes_Click" Margin="0,1"/>

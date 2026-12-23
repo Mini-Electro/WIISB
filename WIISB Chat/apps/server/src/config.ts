@@ -14,7 +14,14 @@ export const config = {
   ).split(","),
   maxUpload: Number(process.env.MAX_UPLOAD_MB || 64) * 1024 * 1024,
   userStorage: Number(process.env.USER_STORAGE_MB || 2048) * 1024 * 1024,
-  livekitUrl: process.env.LIVEKIT_URL || "",
+  // "Host for friends" (scripts/Host-ForFriends.ps1): reached through a Cloudflare tunnel, sign-up needs the invite code,
+  // and calls are off because their audio and video cannot travel through the tunnel.
+  forFriends: process.env.HOST_FOR_FRIENDS === "true",
+  joinCode: process.env.JOIN_CODE || "",
+  livekitUrl:
+    process.env.HOST_FOR_FRIENDS === "true"
+      ? ""
+      : process.env.LIVEKIT_URL || "",
   livekitInternal:
     process.env.LIVEKIT_INTERNAL_URL || process.env.LIVEKIT_URL || "",
   livekitKey: process.env.LIVEKIT_API_KEY || "",
@@ -32,6 +39,8 @@ export const config = {
   smtpPass: process.env.SMTP_PASS || "",
   mailFrom: process.env.MAIL_FROM || "",
 };
+if (config.forFriends && config.joinCode.length < 8)
+  throw new Error("Hosting for friends needs a JOIN_CODE of at least 8 characters.");
 if (
   config.production &&
   (!process.env.JWT_SECRET ||

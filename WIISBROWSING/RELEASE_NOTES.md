@@ -1,3 +1,10 @@
+# WIISBROWSING 0.3.1
+
+* **Fixed: workspaces doubling.** Closing the browser with no tabs open could add the five default workspaces a second time,
+  after which nothing was saved and removed items came back.
+* **Fixed:** removing every sidebar app now stays that way.
+* **Electricity** has a button at the bottom of the sidebar (only on PCs that have it installed).
+
 # WIISBROWSING 0.3.0
 
 * **Extensions from the Chrome Web Store and Microsoft Edge Add-ons.** Open an extension's page and press *Add to WIISBROWSING*.

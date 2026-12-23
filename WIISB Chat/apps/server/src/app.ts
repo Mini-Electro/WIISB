@@ -74,7 +74,15 @@ export async function createApp(
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Authorization", "Content-Type"],
   });
-  await app.register(rateLimit, { max: 240, timeWindow: "1 minute" });
+  await app.register(rateLimit, {
+    max: 240,
+    timeWindow: "1 minute",
+    // Behind the tunnel every connection comes from this PC, so limit by the address Cloudflare reports. The server
+    // only listens on 127.0.0.1 then, so nobody but the tunnel (and this PC) can set that header.
+    keyGenerator: (req) =>
+      (config.forFriends && String(req.headers["cf-connecting-ip"] || "")) ||
+      req.ip,
+  });
   await app.register(multipart, {
     limits: { fileSize: config.maxUpload, files: 1, fields: 0 },
   });
@@ -134,6 +142,7 @@ export async function createApp(
     maxUploadBytes: config.maxUpload,
     media: !!config.livekitUrl,
     emailRecovery: mailer.enabled,
+    inviteOnly: !!config.joinCode,
     recovery: mailer.enabled
       ? "Link an email in Settings to reset a forgotten password by email."
       : "Contact the host administrator. Email recovery is not configured.",

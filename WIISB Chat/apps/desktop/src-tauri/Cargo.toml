@@ -1,6 +1,6 @@
 [package]
 name = "wiisb-chat"
-version = "0.1.2"
+version = "0.2.0"
 description = "WIISB Chat — free, self-hostable communication"
 authors = ["WIISB"]
 edition = "2021"

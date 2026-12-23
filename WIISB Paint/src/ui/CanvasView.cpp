@@ -297,6 +297,7 @@ void CanvasView::updateCursorShape() {
     if (panMode()) setCursor(m_mode == Mode::Pan ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
     else if (m_rotateHeld) setCursor(Qt::SizeAllCursor);
     else if (m_eyedropHeld || AppState::I().tool() == Tool::Eyedrop) setCursor(Qt::CrossCursor);
+    else if (AppState::I().tool() == Tool::Text) setCursor(Qt::IBeamCursor);
     else setCursor(m_hoverValid ? Qt::BlankCursor : Qt::CrossCursor);
 }
 
@@ -373,6 +374,7 @@ void CanvasView::onPointer(const PointerEvent& e) {
             m_mode = Mode::Blocked;
             break;
         }
+        case Tool::Text: m_mode = Mode::Blocked; emit textRequested(toDoc(e.pos)); break;
         default: m_mode = Mode::Blocked; break;
         }
         break;
@@ -917,6 +919,7 @@ void CanvasView::paintBrushCursor(QPainter& p) {
     if (!m_hoverValid || m_radialOpen || panMode() || m_rotateHeld) return;
     AppState& st = AppState::I();
     const Tool t = st.tool();
+    if (t == Tool::Text) return;   // the I-beam pointer is enough
     const bool brushTool = t == Tool::Paint || t == Tool::Smudge || t == Tool::Erase;
     const CursorStyle style = st.tablet.cursor;
     const QPointF c = m_hover;

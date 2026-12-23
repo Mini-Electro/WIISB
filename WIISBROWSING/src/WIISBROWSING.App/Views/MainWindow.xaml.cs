@@ -123,6 +123,7 @@ public partial class MainWindow : Window
 
         ApplyLayout();
         ApplySidebarApps();
+        ElectricityBtn.Visibility = File.Exists(ElectricityExe) ? Visibility.Visible : Visibility.Collapsed;
         UpdateBookmarkBar();
         ApplyAdBlockSettings();
         _sleepTimer.Start();
@@ -139,7 +140,7 @@ public partial class MainWindow : Window
                 if (!want)
                     snap = snap with { Tabs = snap.Tabs.Where(t => t.Pinned).ToList(), ActiveTabId = null };
                 Tabs.Restore(snap);
-                restored = Tabs.AllTabs.Count > 0;
+                restored = true;   // even with no tabs to reopen, the workspaces are back; adding the defaults as well would double them
             }
             session.MarkRunning();
         }

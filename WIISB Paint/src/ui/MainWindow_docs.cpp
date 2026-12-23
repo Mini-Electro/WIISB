@@ -24,6 +24,8 @@
 #include <QDoubleSpinBox>
 #include <QPushButton>
 #include <QPainter>
+#include <QProgressDialog>
+#include "ui/VideoWriter.h"
 #include <thread>
 
 namespace wp {
@@ -53,6 +55,9 @@ DocSession* MainWindow::addSession(std::unique_ptr<Document> doc, const QString&
     m_tabs->setCurrentIndex(idx);
     updateTabs();
     leaveStartScreen();
+    // a project that was being recorded before carries on where it left off
+    if (const QString rec = path.isEmpty() ? QString() : Recorder::rememberedFor(path); !rec.isEmpty()) m_recorder.resume(raw, rec);
+    updateRecordLabel();
     return raw;
 }
 
@@ -75,13 +80,19 @@ DocSession* MainWindow::newDocument(const NewDocParams& p) {
         for (auto& d : m_docs) if (d->title.startsWith("Untitled")) ++n;
         if (n > 1) title += QString(" %1").arg(n);
     }
-    return addSession(std::move(doc), title, QString(), false);
+    DocSession* s = addSession(std::move(doc), title, QString(), false);
+    if (AppState::I().settings().value("rec/auto", true).toBool()) {
+        m_recorder.start(s);
+        recordNow();   // the blank canvas is the first picture
+    }
+    return s;
 }
 
 void MainWindow::setCurrentIndex(int i) {
     if (i < 0 || i >= int(m_docs.size())) { m_cur = -1; bindSession(nullptr); return; }
     if (i == m_cur && current() && m_canvas->session() == current()) return;
     if (m_radial && m_radial->isOpen()) m_radial->dismiss();
+    recordNow();   // the last change of the project being left
     m_cur = i;
     bindSession(current());
     if (m_tabs->currentIndex() != i) { m_loadingState = true; m_tabs->setCurrentIndex(i); m_loadingState = false; }
@@ -97,6 +108,7 @@ void MainWindow::bindSession(DocSession* s) {
     updateTitle();
     updateTabs();
     updateStatus();
+    updateRecordLabel();
 }
 
 void MainWindow::updateTitle() {
@@ -175,6 +187,8 @@ bool MainWindow::saveSession(DocSession* s, bool forceDialog) {
     s->path = path;
     s->title = QFileInfo(path).completeBaseName();
     m_refs->rememberFor(s);
+    if (s == current()) recordNow();
+    Recorder::remember(path, s->recDir);
     s->savedRevision = rev;
     s->dirty = s->dirtyRevision != rev;
     s->lastSaved = QDateTime::currentDateTime();
@@ -220,6 +234,8 @@ bool MainWindow::closeSession(int index, bool askUser) {
         else if (box.clickedButton() != discard) return false;
     }
     removeRecovery(s);
+    if (s == current()) recordNow();
+    m_recorder.release(s);
     if (m_canvas->session() == s) m_canvas->setSession(nullptr);
     m_loadingState = true;
     m_docs.erase(m_docs.begin() + index);
@@ -671,5 +687,103 @@ void MainWindow::startScreenOpen() {
                                                    "Projects and images (*." WP_PROJECT_EXT " *.png *.jpg *.jpeg *.bmp);;All files (*.*)");
     if (!p.isEmpty() && openFile(p)) leaveStartScreen();
     else m_start->setFocus();
+}
+} // namespace wp
+
+// ------------------------------------------------------------------------------ writing
+namespace wp {
+bool MainWindow::addText(const TextSpec& spec, const QPointF& docPos) {
+    DocSession* s = current();
+    if (!s) return false;
+    const QImage img = renderText(spec);
+    if (img.isNull()) return false;
+    Document& d = *s->doc;
+    const int pad = textPadding(spec);
+    QString label = spec.text.trimmed().section('\n', 0, 0);
+    if (label.size() > 24) label = label.left(24) + "...";
+    s->hist->begin();
+    const int id = d.addPaintLayer("Text: " + label, d.activeId());
+    Layer* L = d.find(id);
+    L->pixels.blit(img, int(docPos.x()) - pad, int(docPos.y()) - pad, true);
+    d.setActive(id);
+    d.setEditMask(false);
+    if (!s->hist->commit("Insert text")) return false;
+    m_canvas->invalidateAll();
+    onEdited("Insert text");
+    return true;
+}
+
+void MainWindow::insertTextAt(const QPointF& docPos) {
+    DocSession* s = current();
+    if (!s) return;
+    m_anim->pause();
+    TextDialog dlg(AppState::I().fg(), std::max(12, s->doc->height() / 20), this);
+    if (dlg.exec() == QDialog::Accepted && !addText(dlg.spec(), docPos) && !dlg.spec().text.trimmed().isEmpty())
+        m_canvas->toast("That text is too large for the picture");
+    m_canvas->setFocus();
+}
+
+// ------------------------------------------------------------------------------ recording
+void MainWindow::recordNow() {
+    DocSession* s = current();
+    if (!s || !s->recOn || m_canvas->session() != s || m_canvas->interacting() || m_canvas->playbackLock()) return;
+    if (m_recorder.capture(s, m_canvas->renderedComposite(), m_refs->paths())) updateRecordLabel();
+}
+
+void MainWindow::setRecording(bool on) {
+    DocSession* s = current();
+    if (!s) return;
+    if (on && s->recDir.isEmpty()) m_recorder.start(s);
+    s->recOn = on && !s->recDir.isEmpty();
+    if (s->recOn) { s->recSignature.clear(); Recorder::remember(s->path, s->recDir); recordNow(); }
+    updateRecordLabel();
+}
+
+void MainWindow::updateRecordLabel() {
+    if (!m_stRec) return;
+    const DocSession* s = current();
+    const bool on = s && s->recOn;
+    m_stRec->setVisible(s != nullptr);
+    m_stRec->setText(on ? QString("%1 Recording  %2").arg(QChar(0x25CF)).arg(s->recCount) : QString("Not recording"));
+    m_stRec->setStyleSheet(on ? "color: #ff5d6c;" : "");
+}
+
+bool MainWindow::exportRecording(const QString& target, QString* error) {
+    DocSession* s = current();
+    if (!s) return false;
+    recordNow();
+    QProgressDialog progress("Making the video...", "Cancel", 0, 1, this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(800);
+    return writeMp4(Recorder::frames(s->recDir), target, error, [&](int done, int total) {
+        progress.setMaximum(total);
+        progress.setValue(done);
+        return !progress.wasCanceled();
+    });
+}
+
+void MainWindow::watchRecording() {
+    DocSession* s = current();
+    if (!s) return;
+    recordNow();
+    const QStringList pictures = Recorder::frames(s->recDir);
+    if (pictures.isEmpty()) { statusBar()->showMessage("Nothing has been recorded for this picture yet", 4000); return; }
+    RecordingDialog dlg(pictures, this);
+    dlg.exec();
+    if (dlg.exportWanted()) saveRecordingAsVideo();
+    m_canvas->setFocus();
+}
+
+void MainWindow::saveRecordingAsVideo() {
+    DocSession* s = current();
+    if (!s) return;
+    if (Recorder::frames(s->recDir).isEmpty()) { statusBar()->showMessage("Nothing has been recorded for this picture yet", 4000); return; }
+    QString path = QFileDialog::getSaveFileName(this, "Save the recording",
+        QDir(QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)).filePath(s->title + " - recording.mp4"), "Video (*.mp4)");
+    if (path.isEmpty()) return;
+    if (!path.endsWith(".mp4", Qt::CaseInsensitive)) path += ".mp4";
+    QString error;
+    if (exportRecording(path, &error)) statusBar()->showMessage("Saved " + QDir::toNativeSeparators(path), 6000);
+    else if (!error.isEmpty()) QMessageBox::warning(this, "Video not saved", error);
 }
 } // namespace wp

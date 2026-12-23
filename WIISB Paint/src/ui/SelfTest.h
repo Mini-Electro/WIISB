@@ -21,4 +21,6 @@ int runStartTest(MainWindow& win, const QString& outDir);
 int runInkInjectTest(MainWindow& win, const QString& outDir);
 // Reference pictures (gallery, behind the drawing, never exported) and the tablet on/off choice.
 int runReferenceTest(MainWindow& win, const QString& outDir);
+// Process recording (strokes, frames, reference pictures, text) and the MP4 made from it.
+int runRecordTest(MainWindow& win, const QString& outDir);
 }

@@ -33,7 +33,7 @@ public partial class MainWindow
     private List<SidebarAppRecord> LoadAppRecords()
     {
         var saved = Data.Settings.GetJson<List<SidebarAppRecord>>(SettingKeys.SidebarApps);
-        return saved is { Count: > 0 } ? saved : SidebarApp.Defaults();
+        return saved ?? SidebarApp.Defaults();   // an empty list means the user removed them all: keep it empty
     }
 
     private void SaveAppRecords() =>
@@ -121,6 +121,17 @@ public partial class MainWindow
     }
 
     private static string ClusterName(string host) => Core.Tabs.ClusterSuggester.NameFor(UrlClassifier.RegistrableDomain(host));
+
+    // ---- Electricity --------------------------------------------------------------------------------------------------------
+
+    /// <summary>Electricity is a separate app. It is only ever started from its own install folder.</summary>
+    private static string ElectricityExe => Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Electricity", "Electricity.exe");
+
+    private void Electricity_Click(object sender, RoutedEventArgs e)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ElectricityExe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(ElectricityExe)! }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException) { ShowToast("Electricity couldn't be started."); }
+    }
 
     // ---- side panel ---------------------------------------------------------------------------------------------------------
 

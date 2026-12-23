@@ -84,6 +84,7 @@ signals:
     void radialRequested(const QPoint& globalPos, bool fromHold);
     void toolRestoreRequested();
     void strokeStarted();
+    void textRequested(const QPointF& docPos);   // the text tool was clicked on the picture
 
 protected:
     void paintEvent(QPaintEvent*) override;

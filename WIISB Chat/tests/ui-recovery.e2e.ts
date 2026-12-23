@@ -102,11 +102,11 @@ try {
   await step("the old password no longer works, the new one does", async () => {
     await page.getByLabel("Username", { exact: true }).fill("dana");
     await page.getByLabel("Password", { exact: true }).fill("dana-first-password");
-    await page.getByRole("button", { name: "Let’s go" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByText("Incorrect username or password.")).toBeVisible();
     await page.getByLabel("Password", { exact: true }).fill("dana-second-password");
-    await page.getByRole("button", { name: "Let’s go" }).click();
-    await expect(page.getByRole("button", { name: "Let’s go" })).toBeHidden();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeHidden();
   });
   if (errors.length) throw new Error("Page errors: " + errors.join("; "));
   console.log(`\nALL ${results.length} UI STEPS PASSED`);

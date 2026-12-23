@@ -9,6 +9,11 @@
 #include "ui/BrushPanel.h"
 #include "ui/Dialogs.h"
 #include "ui/ReferencePanel.h"
+#include "ui/Recorder.h"
+#include "ui/VideoWriter.h"
+#include <QDialog>
+#include <QFileInfo>
+#include <QPlainTextEdit>
 #include <QPainter>
 #include <QApplication>
 #include <QEventLoop>
@@ -1213,3 +1218,137 @@ int runStartTest(MainWindow& win, const QString& outDir) {
     return R.fails;
 }
 }
+
+namespace wp {
+int runRecordTest(MainWindow& win, const QString& outDir) {
+    QDir().mkpath(outDir);
+    Report R;
+    AppState& st = AppState::I();
+    st.settings().remove("refs");
+    st.settings().remove("rec");
+    st.settings().remove("text");
+    QDir(Recorder::rootDir()).removeRecursively();     // the scripted run's own folder
+    Sim sim(win);
+    auto rec = [&] { pump(30); win.recordNow(); };
+    auto red = [](float) { return 0.8f; };
+
+    QImage pic(600, 400, QImage::Format_ARGB32);
+    pic.fill(QColor(120, 180, 230));
+    { QPainter p(&pic); p.setBrush(QColor(250, 200, 60)); p.drawEllipse(QPoint(420, 140), 90, 90); p.fillRect(0, 300, 600, 100, QColor(80, 140, 80)); }
+    const QString refPath = outDir + "/ref.png";
+    pic.save(refPath);
+
+    NewDocParams np;
+    np.name = "Recording check"; np.width = 1000; np.height = 700; np.dpi = 150; np.transparent = false; np.animation = true; np.fps = 8;
+    DocSession* s = win.newDocument(np);
+    pump(100);
+    R.check(s->recOn && !s->recDir.isEmpty() && s->recCount >= 1, "a new animation starts being recorded by itself");
+
+    st.setTool(Tool::Paint);
+    st.setFg(QColor(200, 40, 60));
+    int n = s->recCount;
+    sim.stroke({QPointF(120, 500), QPointF(300, 200), QPointF(520, 480)}, red);
+    rec();
+    R.check(s->recCount == n + 1, "a stroke adds one picture");
+    n = s->recCount;
+    rec();
+    R.check(s->recCount == n, "nothing new, nothing recorded");
+    win.references()->addImages({refPath});
+    rec();
+    R.check(s->recCount == n + 1, "adding a reference picture is recorded");
+    win.runCommand("layer.new");
+    st.setFg(QColor(30, 90, 200));
+    sim.stroke({QPointF(600, 150), QPointF(820, 300), QPointF(640, 420)}, red);
+    rec();
+    win.runCommand("anim.new");
+    pump(100);
+    sim.stroke({QPointF(200, 120), QPointF(800, 600)}, red);
+    rec();
+    R.check(s->doc->frameCount() == 2 && s->recCount >= n + 3, "a new layer and a new frame are recorded");
+
+    // --- text, by clicking the canvas with the text tool and filling in the real dialog
+    n = s->recCount;
+    const int layersBefore = int(s->doc->rows().size());
+    bool sawDialog = false;
+    QTimer::singleShot(250, &win, [&] {
+        if (auto* dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+            sawDialog = true;
+            if (auto* edit = dlg->findChild<QPlainTextEdit*>()) edit->setPlainText("Hello WIISB\nsecond line");
+            if (auto* size = dlg->findChild<QSpinBox*>()) size->setValue(72);
+            pump(50);
+            dlg->grab().save(outDir + "/1_text_dialog.png");
+            dlg->accept();
+        }
+    });
+    st.setFg(QColor(20, 20, 24));
+    st.setTool(Tool::Text);
+    sim.tap(QPointF(100, 80));
+    pump(900);
+    R.check(sawDialog, "clicking the canvas with the text tool opens the text dialog");
+    R.check(int(s->doc->rows().size()) == layersBefore + 1 && s->doc->active() && s->doc->active()->name.startsWith("Text: Hello"),
+            "the text is on its own new layer");
+    const QRect ink = s->doc->active() ? s->doc->active()->pixels.contentBounds() : QRect();
+    R.check(ink.left() >= 80 && ink.left() <= 140 && ink.top() >= 60 && ink.top() <= 130 && ink.width() > 200,
+            QString("the text starts where the canvas was clicked (%1,%2 %3x%4)").arg(ink.x()).arg(ink.y()).arg(ink.width()).arg(ink.height()));
+    rec();
+    R.check(s->recCount == n + 1, "the text is recorded");
+    win.runCommand("edit.undo");
+    R.check(int(s->doc->rows().size()) == layersBefore, "undo removes the text in one step");
+    win.runCommand("edit.redo");
+    st.setTool(Tool::Paint);
+    pump(100);
+    win.grab().save(outDir + "/2_window.png");
+
+    // --- pause
+    win.setRecording(false);
+    n = s->recCount;
+    sim.stroke({QPointF(100, 600), QPointF(300, 640)}, red);
+    rec();
+    R.check(s->recCount == n, "nothing is recorded while paused");
+    win.setRecording(true);
+    R.check(s->recCount == n + 1, "continuing picks up the current picture");
+
+    const QStringList frames = Recorder::frames(s->recDir);
+    R.check(frames.size() == s->recCount, QString("%1 pictures on disk").arg(frames.size()));
+    QImage(frames.last()).save(outDir + "/3_last_recorded.png");
+
+    // --- video
+    const QString mp4 = outDir + "/recording.mp4";
+    QString error;
+    const bool made = win.exportRecording(mp4, &error);
+    R.check(made && QFileInfo(mp4).size() > 3000, QString("the MP4 is written (%1 bytes) %2").arg(QFileInfo(mp4).size()).arg(error));
+    const QImage first = readFirstVideoFrame(mp4);
+    R.check(first.size() == QSize(kRecordW, kRecordH), "the video can be read back at 1280x720");
+    if (!first.isNull()) first.save(outDir + "/4_first_video_frame.png");
+
+    RecordingDialog player(frames, &win);
+    player.show();
+    pump(400);
+    player.grab().save(outDir + "/5_player.png");
+    player.close();
+
+    // --- it carries on after saving and reopening
+    const QString project = outDir + "/check.wpaint";
+    R.check(saveProject(*s->doc, project).ok, "project saved");
+    Recorder::remember(project, s->recDir);
+    const int count = s->recCount;
+    const QString dir = s->recDir;
+    win.closeSession(win.sessionCount() - 1, false);
+    R.check(win.openFile(project), "project reopened");
+    DocSession* again = win.current();
+    R.check(again && again->recOn && again->recDir == dir && again->recCount >= count, "its recording carries on");
+
+    // --- an untouched new picture leaves nothing behind
+    NewDocParams blank;
+    blank.width = 200; blank.height = 200; blank.dpi = 72; blank.transparent = true;
+    DocSession* b = win.newDocument(blank);
+    const QString blankDir = b->recDir;
+    win.closeSession(win.sessionCount() - 1, false);
+    R.check(!blankDir.isEmpty() && !QDir(blankDir).exists(), "an untouched picture's recording is thrown away");
+
+    QFile rep(outDir + "/recordtest_report.txt");
+    if (rep.open(QIODevice::WriteOnly)) rep.write((R.lines.join('\n') + QString("\n%1 checks, %2 failed\n").arg(R.checks).arg(R.fails)).toUtf8());
+    fprintf(stderr, "%d checks, %d failed\n", R.checks, R.fails);
+    return R.fails;
+}
+} // namespace wp

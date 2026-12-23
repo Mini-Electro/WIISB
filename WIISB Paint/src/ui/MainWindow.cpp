@@ -1,4 +1,8 @@
 #include "MainWindow.h"
+#include <QDesktopServices>
+#include <QFileInfo>
+#include <QProcess>
+#include <QUrl>
 #include "ui/AppInfo.h"
 #include "ui/Icons.h"
 #include "ui/TabletDialog.h"
@@ -72,6 +76,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     });
     connect(m_canvas, &CanvasView::viewChanged, this, [this] { updateStatus(); });
     connect(m_canvas, &CanvasView::documentEdited, this, [this](const QString& w) { onEdited(w); });
+    connect(m_canvas, &CanvasView::textRequested, this, [this](const QPointF& at) { m_canvas->cancelInteraction(); insertTextAt(at); }, Qt::QueuedConnection);
+    m_recTimer.setInterval(800);
+    connect(&m_recTimer, &QTimer::timeout, this, [this] { recordNow(); });
+    m_recTimer.start();
     connect(m_canvas, &CanvasView::colourPicked, this, [](const QColor& c) { AppState::I().setFg(c, true); });
     connect(m_canvas, &CanvasView::toolRestoreRequested, this, [this] { restoreToolAfterPick(); });
     connect(m_canvas, &CanvasView::radialRequested, this, [this](const QPoint& g, bool hold) {
@@ -160,6 +168,7 @@ void MainWindow::buildToolStrip() {
         {Tool::Eyedrop, "eyedrop", "Eyedropper", "tool.eyedrop"},   {Tool::ColourSelect, "wand", "Colour select", "tool.selcolour"},
         {Tool::SelRect, "selrect", "Rectangle select", "tool.selrect"}, {Tool::SelEllipse, "selellipse", "Ellipse select", "tool.selellipse"},
         {Tool::Lasso, "lasso", "Lasso select", "tool.lasso"},   {Tool::LassoFill, "lassofill", "Lasso fill", "tool.lassofill"},
+        {Tool::Text, "text", "Text", "tool.text"},
     };
     const Theme th = AppState::I().theme();
     int i = 0;
@@ -310,6 +319,12 @@ void MainWindow::buildContextStrip() {
         h->setObjectName("dim");
         l->addWidget(h);
     });
+    // 4: text
+    page([&](QHBoxLayout* l) {
+        auto* h = new QLabel("Click the picture to write there. Each piece of text gets its own layer; move it with Transform.");
+        h->setObjectName("dim");
+        l->addWidget(h);
+    });
     m_context->addWidget(m_ctxStack);
     addToolBar(Qt::TopToolBarArea, m_context);
 
@@ -343,6 +358,7 @@ void MainWindow::updateContext() {
     case Tool::Fill: page = 1; break;
     case Tool::SelRect: case Tool::SelEllipse: case Tool::Lasso: case Tool::ColourSelect: case Tool::LassoFill: page = 2; break;
     case Tool::Eyedrop: page = 3; break;
+    case Tool::Text: page = 4; break;
     default: page = 0; break;
     }
     m_ctxStack->setCurrentIndex(page);
@@ -417,6 +433,12 @@ void MainWindow::buildStatusBar() {
     m_stSave = mkLabel(160);
     statusBar()->setSizeGripEnabled(false);
     statusBar()->addWidget(m_stInput, 1);
+    m_stRec = new QToolButton;
+    m_stRec->setAutoRaise(true);
+    m_stRec->setFocusPolicy(Qt::NoFocus);
+    m_stRec->setToolTip("Recording of how this picture is made. Click to pause or continue.");
+    connect(m_stRec, &QToolButton::clicked, this, [this] { setRecording(!(current() && current()->recOn)); m_canvas->setFocus(); });
+    statusBar()->addPermanentWidget(m_stRec);
     statusBar()->addPermanentWidget(m_stFrame);
     statusBar()->addPermanentWidget(m_stPressure);
     statusBar()->addPermanentWidget(m_stLayer);
@@ -719,6 +741,10 @@ void MainWindow::buildMenus() {
         m_refs->chooseImages();
     });
     f->addSeparator();
+    // Electricity is a separate app: offered only where it is installed, and started from its own folder.
+    const QString electricity = qEnvironmentVariable("LOCALAPPDATA") + "/Electricity/Electricity.exe";
+    if (QFileInfo::exists(electricity))
+        f->addAction("Open Electricity", this, [electricity] { QProcess::startDetached(electricity, {}, QFileInfo(electricity).absolutePath()); });
     f->addAction("Start menu", this, [this] { showStartScreen(); });
     addAct(f, "file.close");
     f->addAction("E&xit", this, [this] { close(); });
@@ -743,6 +769,7 @@ void MainWindow::buildMenus() {
     // Layer
     QMenu* l = mb->addMenu("&Layer");
     addAct(l, "layer.new");
+    l->addAction("Insert text...", this, [this] { runCommand("text.insert"); });
     l->addAction("New folder", this, [this] { m_layers->addFolder(); });
     addAct(l, "layer.newclip");
     addAct(l, "layer.duplicate");
@@ -769,6 +796,20 @@ void MainWindow::buildMenus() {
     an->addAction("Show / hide timeline", this, [this] { m_dockAnim->setVisible(!m_dockAnim->isVisible()); });
     an->addSeparator();
     an->addAction("Export animation...", this, [this] { runCommand("anim.export"); });
+    // Recording
+    QMenu* r = mb->addMenu("Re&cording");
+    auto* recThis = r->addAction("Record this picture");
+    recThis->setCheckable(true);
+    connect(recThis, &QAction::triggered, this, [this](bool on) { setRecording(on); });
+    auto* recAuto = r->addAction("Record new pictures and animations automatically");
+    recAuto->setCheckable(true);
+    recAuto->setChecked(AppState::I().settings().value("rec/auto", true).toBool());
+    connect(recAuto, &QAction::toggled, this, [](bool b) { AppState::I().settings().setValue("rec/auto", b); });
+    r->addSeparator();
+    r->addAction("Watch the recording...", this, [this] { watchRecording(); });
+    r->addAction("Save the recording as a video...", this, [this] { saveRecordingAsVideo(); });
+    r->addAction("Open the recordings folder", this, [] { QDesktopServices::openUrl(QUrl::fromLocalFile(Recorder::rootDir())); });
+    connect(r, &QMenu::aboutToShow, this, [this, recThis] { recThis->setEnabled(current()); recThis->setChecked(current() && current()->recOn); });
     // View
     m_viewMenu = mb->addMenu("&View");
     addAct(m_viewMenu, "view.zoomin");

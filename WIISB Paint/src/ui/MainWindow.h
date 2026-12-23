@@ -8,6 +8,8 @@
 #include "core/AnimExport.h"
 #include "ui/LayerPanel.h"
 #include "ui/RadialPalette.h"
+#include "ui/Recorder.h"
+#include "ui/TextTool.h"
 #include "ui/ReferencePanel.h"
 #include "ui/StartScreen.h"
 #include "ui/Widgets.h"
@@ -70,6 +72,11 @@ public:
     void hardReleaseModes();      // focus loss: release every temporary mode
     QString recoveryDir() const;
     void setSuppressPrompts(bool b) { m_suppressPrompts = b; }
+    // ---- writing and recording ----
+    bool addText(const TextSpec& spec, const QPointF& docPos);   // as a new layer, one undo step
+    void recordNow();                                            // adds a picture to the recording if anything changed
+    void setRecording(bool on);
+    bool exportRecording(const QString& target, QString* error); // no dialogs
 
 protected:
     bool eventFilter(QObject* o, QEvent* e) override;
@@ -117,6 +124,13 @@ private:
     void showAbout();
     void showGuide();
     void buildStartScreen();
+    void insertTextAt(const QPointF& docPos);
+    void watchRecording();
+    void saveRecordingAsVideo();
+    void updateRecordLabel();
+    Recorder m_recorder;
+    QTimer m_recTimer;
+    QToolButton* m_stRec = nullptr;
     void leaveStartScreen();
     void startScreenNew(bool animation);
     void startScreenOpen();

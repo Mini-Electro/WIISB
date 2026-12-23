@@ -33,6 +33,7 @@ ShortcutMap::ShortcutMap() {
     add("tool.selrect", "Rectangle selection", "Tools", {"U"});
     add("tool.selellipse", "Ellipse selection", "Tools", {"Shift+U"});
     add("tool.selcolour", "Colour-range selection", "Tools", {"W"});
+    add("tool.text", "Text: click the picture to write on it", "Tools", {"T"});
     add("view.mirror", "Mirror the view horizontally", "View", {"M"});
     add("view.fit", "Fit artwork", "View", {"0"});
     add("view.actual", "Actual pixels (100%)", "View", {"1"});

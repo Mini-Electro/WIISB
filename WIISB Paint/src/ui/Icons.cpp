@@ -45,6 +45,8 @@ void paintGlyph(QPainter& p, const QString& n, const QColor& c) {
     } else if (n == "wand") {
         line(p, 5, 19, 14, 10); line(p, 14, 4, 14, 7); line(p, 19, 9, 16.5, 9); line(p, 17.5, 5.5, 15.8, 7.2); line(p, 10.2, 5.5, 12, 7.2);
         p.setBrush(c); p.drawEllipse(QPointF(14.5, 9.5), 1.2, 1.2);
+    } else if (n == "text") {
+        line(p, 5, 5, 19, 5); line(p, 5, 5, 5, 8); line(p, 19, 5, 19, 8); line(p, 12, 5, 12, 19); line(p, 9, 19, 15, 19);
     } else if (n == "transform") {
         p.drawRect(QRectF(6.5, 6.5, 11, 11));
         p.setBrush(c);

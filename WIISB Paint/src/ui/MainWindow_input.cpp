@@ -82,8 +82,8 @@ void MainWindow::registerCommands() {
     c["file.saveas"] = [this] { saveSession(current(), true); };
     c["file.export"] = [this] { exportSession(current()); };
     c["file.close"] = [this] { if (m_cur >= 0) closeSession(m_cur, true); };
-    c["edit.undo"] = [this] { m_anim->pause(); m_canvas->undo(); m_layers->refresh(); m_anim->reload(); updateStatus(); };
-    c["edit.redo"] = [this] { m_anim->pause(); m_canvas->redo(); m_layers->refresh(); m_anim->reload(); updateStatus(); };
+    c["edit.undo"] = [this] { m_recorder.forgetThumbnails(); m_anim->pause(); m_canvas->undo(); m_layers->refresh(); m_anim->reload(); updateStatus(); };
+    c["edit.redo"] = [this] { m_recorder.forgetThumbnails(); m_anim->pause(); m_canvas->redo(); m_layers->refresh(); m_anim->reload(); updateStatus(); };
     c["edit.cut"] = [this] { copySelection(true); };
     c["edit.copy"] = [this] { copySelection(false); };
     c["edit.paste"] = [this] { pasteAsLayer(); };
@@ -102,6 +102,8 @@ void MainWindow::registerCommands() {
     c["tool.selrect"] = [&st] { st.setTool(Tool::SelRect); };
     c["tool.selellipse"] = [&st] { st.setTool(Tool::SelEllipse); };
     c["tool.selcolour"] = [&st] { st.setTool(Tool::ColourSelect); };
+    c["tool.text"] = [&st] { st.setTool(Tool::Text); };
+    c["text.insert"] = [this] { insertTextAt(m_canvas->view().centerDoc); };
     c["view.mirror"] = [this] { m_canvas->toggleMirror(); };
     c["view.fit"] = [this] { m_canvas->fit(); };
     c["view.actual"] = [this] { m_canvas->actualPixels(); };

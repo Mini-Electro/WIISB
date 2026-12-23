@@ -6,7 +6,7 @@ import {
   lazy,
   Suspense,
 } from "react";
-import { isTauri } from "@tauri-apps/api/core";
+import { isTauri, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   isPermissionGranted,
@@ -26,6 +26,7 @@ import {
   MessageCircle,
   ChevronRight,
   Radio,
+  Zap,
   X,
   LogOut,
   WifiOff,
@@ -89,6 +90,7 @@ export function App() {
     [showMembers, setShowMembers] = useState(true),
     [call, setCall] = useState<Channel | null>(null),
     [quick, setQuick] = useState(false),
+    [electricity, setElectricity] = useState(false),
     [error, setError] = useState(""),
     [toast, setToast] = useState(""),
     [order, setOrder] = useState<string[]>(() => {
@@ -104,6 +106,13 @@ export function App() {
     meRef = useRef<User | null>(null);
   selection.current = { serverId, channelId };
   meRef.current = session?.user || null;
+  useEffect(() => {
+    // The Electricity button only appears on PCs that have Electricity installed.
+    if (isTauri())
+      void invoke<boolean>("electricity_installed")
+        .then(setElectricity)
+        .catch(() => {});
+  }, []);
   useEffect(() => {
     applyTheme(loadTheme());
     api.onExpired = () => {
@@ -339,58 +348,117 @@ export function App() {
   });
   return (
     <main className="app-shell">
-      <aside className="server-rail" aria-label="Communities">
-        <button
-          className={"home-server " + (!serverId ? "selected" : "")}
-          title="Friends and messages"
-          onClick={() => {
-            setServerId(null);
-            setChannelId(null);
-          }}
-        >
+      <header className="topbar">
+        <div className="topbar-brand">
           <Mark small />
-        </button>
-        <span className="rail-divider" />
-        {sortedServers.map((s) => (
-          <button
-            draggable
-            onDragStart={(e) =>
-              e.dataTransfer.setData("text/wiisb-server", s.id)
-            }
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const moved = e.dataTransfer.getData("text/wiisb-server");
-              if (!servers.some((x) => x.id === moved) || moved === s.id)
-                return;
-              const next = sortedServers
-                .map((x) => x.id)
-                .filter((id) => id !== moved);
-              next.splice(next.indexOf(s.id), 0, moved);
-              setOrder(next);
-              localStorage.setItem("wiisb.serverOrder", JSON.stringify(next));
-            }}
-            key={s.id}
-            title={s.name}
-            className={"server-icon " + (serverId === s.id ? "selected" : "")}
-            onClick={() => void selectServer(s.id)}
-          >
-            {s.name.slice(0, 2).toUpperCase()}
-          </button>
-        ))}
-        <button
-          className="add-server"
-          title="Create or join a community"
-          onClick={() => setAddServer(true)}
-        >
-          <Plus size={24} />
-        </button>
-        <div className="rail-bottom">
-          <span title="All features are free">
-            <Radio size={19} />
+          <span>
+            WIISB <b>Chat</b>
           </span>
         </div>
-      </aside>
+        <nav className="spaces" aria-label="Communities">
+          <button
+            className={"space " + (!serverId ? "selected" : "")}
+            title="Friends and messages"
+            onClick={() => {
+              setServerId(null);
+              setChannelId(null);
+            }}
+          >
+            <MessageCircle size={17} />
+            <span>Messages</span>
+            {friends.incoming.length > 0 && (
+              <b className="badge">{friends.incoming.length}</b>
+            )}
+          </button>
+          {sortedServers.map((s) => (
+            <button
+              draggable
+              onDragStart={(e) =>
+                e.dataTransfer.setData("text/wiisb-server", s.id)
+              }
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const moved = e.dataTransfer.getData("text/wiisb-server");
+                if (!servers.some((x) => x.id === moved) || moved === s.id)
+                  return;
+                const next = sortedServers
+                  .map((x) => x.id)
+                  .filter((id) => id !== moved);
+                next.splice(next.indexOf(s.id), 0, moved);
+                setOrder(next);
+                localStorage.setItem("wiisb.serverOrder", JSON.stringify(next));
+              }}
+              key={s.id}
+              title={s.name}
+              className={"space " + (serverId === s.id ? "selected" : "")}
+              onClick={() => void selectServer(s.id)}
+            >
+              <i aria-hidden="true">{s.name.slice(0, 2).toUpperCase()}</i>
+              <span>{s.name}</span>
+            </button>
+          ))}
+          <button
+            className="space add-space"
+            title="Create or join a community"
+            aria-label="Create or join a community"
+            onClick={() => setAddServer(true)}
+          >
+            <Plus size={18} />
+          </button>
+        </nav>
+        <button className="top-search" onClick={() => setQuick(true)}>
+          <Search size={15} />
+          <span>Jump to…</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        {electricity && (
+          <button
+            className="electricity"
+            title="Open Electricity"
+            onClick={() =>
+              void invoke("open_electricity").catch((e) =>
+                setError(errorMessage(e)),
+              )
+            }
+          >
+            <Zap size={17} />
+            <span>Electricity</span>
+          </button>
+        )}
+        <div className="account-panel">
+          <Avatar user={me} size={34} onClick={() => setSettings(true)} />
+          <div>
+            <button className="account-name" onClick={() => setSettings(true)}>
+              {me.display_name}
+            </button>
+            <select
+              aria-label="Your presence"
+              value={me.presence || "online"}
+              onChange={(e) =>
+                run(async () => {
+                  const user = await api.patch<User>("/v1/me", {
+                    presence: e.target.value,
+                  });
+                  setSession({ ...session, user });
+                })
+              }
+            >
+              <option value="online">Online</option>
+              <option value="idle">Idle</option>
+              <option value="dnd">Do not disturb</option>
+              <option value="invisible">Invisible</option>
+            </select>
+          </div>
+          <IconButton
+            title="User settings (Ctrl+,)"
+            onClick={() => setSettings(true)}
+          >
+            <SettingsIcon size={18} />
+          </IconButton>
+        </div>
+      </header>
+      <div className="hub-body">
       <aside className="channel-sidebar">
         <header>
           <button
@@ -408,7 +476,7 @@ export function App() {
         {serverId ? (
           <div className="channel-navigation">
             <div className="community-card">
-              <span className="eyebrow">YOUR CORNER OF WIISB</span>
+              <span className="eyebrow">COMMUNITY</span>
               <h3>{community?.name || "Loading…"}</h3>
               <p>
                 {community?.description || "Good people. Great conversations."}
@@ -477,11 +545,6 @@ export function App() {
                 <b className="badge">{friends.incoming.length}</b>
               )}
             </button>
-            <button className="quick-link" onClick={() => setQuick(true)}>
-              <Search size={16} />
-              <span>Find a conversation</span>
-              <kbd>Ctrl K</kbd>
-            </button>
             <div className="section-label">
               DIRECT MESSAGES
               <button
@@ -540,37 +603,6 @@ export function App() {
             </span>
           </button>
         )}
-        <div className="account-panel">
-          <Avatar user={me} size={35} onClick={() => setSettings(true)} />
-          <div>
-            <button className="account-name" onClick={() => setSettings(true)}>
-              {me.display_name}
-            </button>
-            <select
-              aria-label="Your presence"
-              value={me.presence || "online"}
-              onChange={(e) =>
-                run(async () => {
-                  const user = await api.patch<User>("/v1/me", {
-                    presence: e.target.value,
-                  });
-                  setSession({ ...session, user });
-                })
-              }
-            >
-              <option value="online">Online</option>
-              <option value="idle">Idle</option>
-              <option value="dnd">Do not disturb</option>
-              <option value="invisible">Invisible</option>
-            </select>
-          </div>
-          <IconButton
-            title="User settings (Ctrl+,)"
-            onClick={() => setSettings(true)}
-          >
-            <SettingsIcon size={18} />
-          </IconButton>
-        </div>
       </aside>
       <div className="main-workspace">
         {error && (
@@ -648,12 +680,10 @@ export function App() {
                   )}
                 </button>
               ))}
-              <div className="community-footer">
-                <ShieldNote />
-              </div>
             </aside>
           )}
         </div>
+      </div>
       </div>
       {settings && (
         <Settings
@@ -729,14 +759,6 @@ export function App() {
         </div>
       )}
     </main>
-  );
-}
-function ShieldNote() {
-  return (
-    <>
-      <span className="dot" /> BUILT FOR YOUR PEOPLE
-      <p>No upgrades. Just connection.</p>
-    </>
   );
 }
 function QuickSwitcher({
