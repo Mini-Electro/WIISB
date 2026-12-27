@@ -53,6 +53,8 @@ public:
     QImage toImage(const QRect& r) const;
     // Copy image pixels (converted to premultiplied) into the surface at offset. replace=false composites over.
     void blit(const QImage& img, int x, int y, bool replace = true);
+    // The same for a fully opaque picture (a video frame), copied a tile at a time.
+    void place(const QImage& opaque, int x, int y);
     TileMap& tiles() { return m_tiles; }
     const TileMap& tiles() const { return m_tiles; }
     size_t tileCount() const { return m_tiles.size(); }

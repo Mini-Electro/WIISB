@@ -51,10 +51,10 @@ private:
     QLabel* m_note;
 };
 
-enum class AnimKind { Gif, PngSequence };
+enum class AnimKind { Gif, PngSequence, Mp4 };
 struct AnimExportParams {
     AnimKind kind = AnimKind::Gif;
-    QColor matte;          // invalid = transparent background (GIF only)
+    QColor matte;          // invalid = transparent background (GIF only; a video uses white then)
     bool loop = true;      // GIF only
 };
 class AnimExportDialog : public QDialog {

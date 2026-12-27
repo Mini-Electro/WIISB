@@ -406,6 +406,7 @@ DocState Document::captureState() const {
     s.frames = m_tl.stored;
     s.curFrame = m_tl.current;
     s.animated = m_tl.enabled;
+    s.sounds = m_tl.sounds;
     s.selection = m_selection;
     s.nextId = m_nextId;
     s.activeId = m_active;
@@ -417,7 +418,7 @@ namespace {
 bool metaEqual(const Layer& a, const Layer& b) {
     if (a.id != b.id || a.name != b.name || a.isFolder != b.isFolder || a.visible != b.visible || a.locked != b.locked ||
         a.alphaLock != b.alphaLock || a.clip != b.clip || a.reference != b.reference || a.expanded != b.expanded ||
-        a.carry != b.carry || a.opacity != b.opacity || a.blend != b.blend || a.hasMask != b.hasMask || a.maskEnabled != b.maskEnabled ||
+        a.carry != b.carry || a.noOnion != b.noOnion || a.opacity != b.opacity || a.blend != b.blend || a.hasMask != b.hasMask || a.maskEnabled != b.maskEnabled ||
         a.children.size() != b.children.size())
         return false;
     for (size_t i = 0; i < a.children.size(); ++i) if (!metaEqual(a.children[i], b.children[i])) return false;
@@ -453,7 +454,8 @@ bool framesSameShape(const DocState& a, const DocState& b) {
 }
 } // namespace
 bool Document::sameStructure(const DocState& a, const DocState& b) {
-    return listMetaEqual(a.root, b.root) && a.activeId == b.activeId && a.editMask == b.editMask && framesSameShape(a, b);
+    return listMetaEqual(a.root, b.root) && a.activeId == b.activeId && a.editMask == b.editMask && framesSameShape(a, b) &&
+           a.sounds == b.sounds;
 }
 size_t Document::changedTileCount(const DocState& a, const DocState& b) {
     size_t n = 0;
@@ -474,6 +476,7 @@ void Document::restoreState(const DocState& s, std::vector<uint64_t>* dirty, boo
     m_tl.enabled = s.animated;
     m_tl.current = s.curFrame;
     m_tl.stored = s.frames;
+    m_tl.sounds = s.sounds;
     m_selection = s.selection;
     m_nextId = s.nextId;
     m_active = s.activeId;
@@ -511,6 +514,7 @@ void Document::disableAnimation() {
     m_tl.enabled = false;
     m_tl.current = 0;
     m_tl.stored.clear();
+    m_tl.sounds.clear();
 }
 bool Document::gotoFrame(int i) {
     if (!m_tl.enabled || i < 0 || i >= int(m_tl.stored.size())) return false;
@@ -531,6 +535,7 @@ int Document::addFrame(bool duplicateCurrent) {
     if (!m_tl.enabled || int(m_tl.stored.size()) >= kMaxFrames) return -1;
     const int at = m_tl.current + 1;
     m_tl.stored.insert(m_tl.stored.begin() + at, duplicateCurrent ? m_root : blankCopy(m_root, m_w, m_h));
+    for (SoundClip& s : m_tl.sounds) if (s.startFrame >= at) ++s.startFrame;
     gotoFrame(at);
     return at;
 }
@@ -542,7 +547,103 @@ bool Document::removeFrame(int i) {
     }
     m_tl.stored.erase(m_tl.stored.begin() + i);
     if (m_tl.current > i) --m_tl.current;
+    for (SoundClip& s : m_tl.sounds) {
+        if (s.startFrame > i) --s.startFrame;
+        s.startFrame = std::min(s.startFrame, int(m_tl.stored.size()) - 1);
+    }
     return true;
+}
+namespace {
+bool nothingDrawn(const std::vector<Layer>& v) {   // background (carry) layers don't count
+    for (const Layer& l : v)
+        if (!l.carry && ((!l.isFolder && !l.pixels.isBlank()) || !nothingDrawn(l.children))) return false;
+    return true;
+}
+} // namespace
+bool Document::untouched() const { return m_tl.enabled && m_tl.stored.size() == 1 && nothingDrawn(m_root); }
+
+int Document::addPictureFrames(std::vector<Surface> pictures, const QString& layerName) {
+    const int n = int(pictures.size());
+    if (!m_tl.enabled || n == 0 || int(m_tl.stored.size()) + n > kMaxFrames) return -1;
+    const bool replaceBlank = untouched();
+    std::vector<Layer> setup = blankCopy(m_root, m_w, m_h);
+    auto paintLayer = [&](const QString& name) {
+        Layer l;
+        l.id = newId();
+        l.name = name;
+        l.pixels = Surface(m_w, m_h, 0);
+        l.mask = Surface(m_w, m_h, 0xFF000000u);
+        return l;
+    };
+    size_t video = 0;
+    while (video < setup.size() && !(setup[video].name == layerName && !setup[video].isFolder && !setup[video].carry)) ++video;
+    if (video == setup.size()) {
+        video = 0;
+        while (video < setup.size() && setup[video].carry) ++video;
+        setup.insert(setup.begin() + video, paintLayer(layerName));
+    }
+    setup[video].visible = true;
+    setup[video].noOnion = true;
+    int drawing = -1;   // somewhere to draw over the pictures
+    for (size_t i = video + 1; i < setup.size(); ++i) if (!setup[i].isFolder && !setup[i].carry) drawing = setup[i].id;
+    if (drawing < 0) {
+        setup.push_back(paintLayer("Drawing"));
+        drawing = setup.back().id;
+    }
+
+    const int at = m_tl.current + 1;
+    std::vector<std::vector<Layer>> added;
+    added.reserve(pictures.size());
+    for (Surface& picture : pictures) {
+        std::vector<Layer> frame = setup;
+        frame[video].pixels = std::move(picture);
+        added.push_back(std::move(frame));
+    }
+    m_tl.stored.insert(m_tl.stored.begin() + at, std::make_move_iterator(added.begin()), std::make_move_iterator(added.end()));
+    for (SoundClip& s : m_tl.sounds) if (s.startFrame >= at) s.startFrame += n;
+    gotoFrame(at);
+    if (replaceBlank) removeFrame(at - 1);
+    m_active = drawing;
+    m_editMask = false;
+    m_solo = -1;
+    return m_tl.current;
+}
+
+int Document::addSound(SoundClip clip) {
+    if (!m_tl.enabled || clip.samples() == 0 || clip.samples() > kMaxSoundSamples || int(m_tl.sounds.size()) >= kMaxSounds) return -1;
+    size_t total = clip.samples();
+    for (const SoundClip& s : m_tl.sounds) total += s.samples();
+    if (total > kMaxTotalSoundSamples) return -1;
+    clip.id = newId();
+    clip.startFrame = std::clamp(clip.startFrame, 0, int(m_tl.stored.size()) - 1);
+    clip.volume = std::clamp(clip.volume, 0.f, kMaxSoundVolume);
+    m_tl.sounds.push_back(std::move(clip));
+    return m_tl.sounds.back().id;
+}
+bool Document::removeSound(int id) {
+    for (auto it = m_tl.sounds.begin(); it != m_tl.sounds.end(); ++it)
+        if (it->id == id) { m_tl.sounds.erase(it); return true; }
+    return false;
+}
+bool Document::moveSound(int id, int startFrame) {
+    for (SoundClip& s : m_tl.sounds) {
+        if (s.id != id) continue;
+        const int to = std::clamp(startFrame, 0, int(m_tl.stored.size()) - 1);
+        if (to == s.startFrame) return false;
+        s.startFrame = to;
+        return true;
+    }
+    return false;
+}
+bool Document::setSoundVolume(int id, float volume) {
+    for (SoundClip& s : m_tl.sounds) {
+        if (s.id != id) continue;
+        const float v = std::clamp(volume, 0.f, kMaxSoundVolume);
+        if (v == s.volume) return false;
+        s.volume = v;
+        return true;
+    }
+    return false;
 }
 bool Document::moveFrame(int from, int to) {
     const int n = int(m_tl.stored.size());
@@ -562,7 +663,7 @@ const std::vector<Layer>& Document::frameLayers(int i) const {
 }
 namespace {
 void hideCarry(std::vector<Layer>& v) {
-    for (Layer& l : v) { if (l.carry) l.visible = false; hideCarry(l.children); }
+    for (Layer& l : v) { if (l.carry || l.noOnion) l.visible = false; hideCarry(l.children); }
 }
 } // namespace
 QImage Document::compositeFrame(int i, bool skipCarry) const {

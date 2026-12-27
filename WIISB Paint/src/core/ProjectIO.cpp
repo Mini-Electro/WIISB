@@ -43,6 +43,7 @@ QJsonObject layerToJson(const Layer& l) {
     QJsonObject o;
     o["id"] = l.id; o["name"] = l.name; o["folder"] = l.isFolder; o["visible"] = l.visible; o["locked"] = l.locked;
     o["alphaLock"] = l.alphaLock; o["clip"] = l.clip; o["reference"] = l.reference; o["expanded"] = l.expanded; o["carry"] = l.carry;
+    if (l.noOnion) o["noOnion"] = true;
     o["opacity"] = double(l.opacity); o["blend"] = int(l.blend); o["hasMask"] = l.hasMask; o["maskEnabled"] = l.maskEnabled;
     QJsonArray ch;
     for (auto& c : l.children) ch.append(layerToJson(c));
@@ -127,6 +128,24 @@ QByteArray serializeProject(const Document& doc) {
         addChunk(out, "ANIM", QJsonDocument(a).toJson(QJsonDocument::Compact));
         for (size_t i = 0; i < tl.stored.size(); ++i)
             if (int(i) != tl.current) writePlanes(out, int(i), tl.stored[i]);
+        if (!tl.sounds.empty()) {
+            QJsonArray clips;
+            for (const SoundClip& c : tl.sounds) {
+                QJsonObject o;
+                o["id"] = c.id; o["name"] = c.name; o["start"] = c.startFrame; o["volume"] = double(c.volume);
+                o["samples"] = double(c.samples());
+                clips.append(o);
+            }
+            QJsonObject s;
+            s["rate"] = kSoundRate; s["channels"] = 2; s["clips"] = clips;
+            addChunk(out, "SNDS", QJsonDocument(s).toJson(QJsonDocument::Compact));
+            for (size_t i = 0; i < tl.sounds.size(); ++i) {
+                QByteArray payload;
+                put32(payload, quint32(i));
+                payload.append(qCompress(reinterpret_cast<const uchar*>(tl.sounds[i].pcm->data()), qsizetype(tl.sounds[i].samples() * 4), 1));
+                addChunk(out, "SNDD", payload);
+            }
+        }
     }
     QByteArray png;
     QBuffer buf(&png);
@@ -147,6 +166,7 @@ bool parseLayer(const QJsonObject& o, Layer& l, int w, int h, int depth, int& co
     l.alphaLock = o["alphaLock"].toBool(); l.clip = o["clip"].toBool(); l.reference = o["reference"].toBool();
     l.expanded = o["expanded"].toBool(true);
     l.carry = o["carry"].toBool();
+    l.noOnion = o["noOnion"].toBool();
     l.opacity = float(std::clamp(o["opacity"].toDouble(1.0), 0.0, 1.0));
     l.blend = Blend(std::clamp(o["blend"].toInt(0), 0, 4));
     l.hasMask = o["hasMask"].toBool(); l.maskEnabled = o["maskEnabled"].toBool(true);
@@ -207,7 +227,9 @@ std::unique_ptr<Document> parseProject(const QByteArray& data, QString* error) {
     if (ver > quint32(kProjectVersion)) { err = QString("This project was saved by a newer version (format %1)").arg(ver); return nullptr; }
     qsizetype pos = 16;
     std::unique_ptr<Document> doc;
-    bool gotEnd = false, animSeen = false;
+    bool gotEnd = false, animSeen = false, soundsSeen = false;
+    std::vector<SoundClip> sounds;
+    std::vector<size_t> soundSamples;   // what each clip's data must decode to
     int w = 0, h = 0;
     while (pos < n) {
         if (n - pos < 16) { err = "Project file is incomplete (truncated chunk header)"; return nullptr; }
@@ -286,6 +308,44 @@ std::unique_ptr<Document> parseProject(const QByteArray& data, QString* error) {
             Timeline& tl = doc->timelineRef();
             if (frame >= tl.stored.size() || int(frame) == tl.current) { err = "Frame data refers to a frame that does not exist"; return nullptr; }
             if (!decodePlane(findIn(tl.stored[frame], int(get32(pay + 4))), int(get32(pay + 8)), get32(pay + 12), get32(pay + 16), pay, qsizetype(len), 20, w, h, err)) return nullptr;
+        } else if (!strcmp(tag, "SNDS")) {
+            if (!animSeen || soundsSeen) { err = "Sound information is out of place"; return nullptr; }
+            if (len > (1u << 20)) { err = "Sound information is implausibly large"; return nullptr; }
+            QJsonParseError je;
+            const QJsonObject o = QJsonDocument::fromJson(payload, &je).object();
+            const QJsonArray clips = o["clips"].toArray();
+            if (je.error != QJsonParseError::NoError || o["rate"].toInt() != kSoundRate || o["channels"].toInt() != 2 || clips.size() > kMaxSounds) {
+                err = "Sound information is unreadable"; return nullptr;
+            }
+            size_t total = 0;
+            for (auto v : clips) {
+                const QJsonObject c = v.toObject();
+                const double samples = c["samples"].toDouble();
+                if (!(samples >= 1 && samples <= double(kMaxSoundSamples))) { err = "A sound has an impossible length"; return nullptr; }
+                total += size_t(samples);
+                if (total > kMaxTotalSoundSamples) { err = "The project holds more sound than is supported"; return nullptr; }
+                SoundClip clip;
+                clip.id = c["id"].toInt(0);
+                clip.name = c["name"].toString().left(200);
+                clip.startFrame = std::clamp(c["start"].toInt(0), 0, int(doc->timeline().stored.size()) - 1);
+                clip.volume = float(std::clamp(c["volume"].toDouble(1.0), 0.0, double(kMaxSoundVolume)));
+                sounds.push_back(clip);
+                soundSamples.push_back(size_t(samples));
+            }
+            soundsSeen = true;
+        } else if (!strcmp(tag, "SNDD")) {
+            if (!soundsSeen || len < 8) { err = "Sound data is out of place"; return nullptr; }
+            const quint32 i = get32(pay);
+            if (i >= sounds.size() || sounds[i].pcm) { err = "Sound data refers to a sound that does not exist"; return nullptr; }
+            const size_t bytes = soundSamples[i] * 4;
+            const uchar* z = reinterpret_cast<const uchar*>(pay + 4);
+            const size_t expect = (size_t(z[0]) << 24) | (size_t(z[1]) << 16) | (size_t(z[2]) << 8) | size_t(z[3]);
+            if (expect != bytes) { err = "Sound data has an unexpected length"; return nullptr; }
+            const QByteArray raw = qUncompress(QByteArray::fromRawData(pay + 4, qsizetype(len) - 4));
+            if (raw.size() != qsizetype(bytes)) { err = "Sound data could not be decoded"; return nullptr; }
+            auto pcm = std::make_shared<std::vector<int16_t>>(soundSamples[i] * 2);
+            memcpy(pcm->data(), raw.constData(), bytes);
+            sounds[i].pcm = std::move(pcm);
         } else if (!strcmp(tag, "END ")) {
             gotEnd = true;
         }
@@ -294,8 +354,12 @@ std::unique_ptr<Document> parseProject(const QByteArray& data, QString* error) {
     if (!doc) { err = "Project has no metadata"; return nullptr; }
     if (!gotEnd) { err = "Project file is incomplete (missing end marker)"; return nullptr; }
     if (ver >= 2 && !animSeen) { err = "Project file is incomplete (animation data is missing)"; return nullptr; }
+    for (const SoundClip& c : sounds)
+        if (!c.pcm) { err = "Project file is incomplete (sound data is missing)"; return nullptr; }
     if (doc->animated()) {   // ids in the other frames must not be handed out again
+        doc->timelineRef().sounds = std::move(sounds);
         int maxId = doc->nextId() - 1;
+        for (const SoundClip& c : doc->sounds()) maxId = std::max(maxId, c.id);
         std::function<void(const std::vector<Layer>&)> walk = [&](const std::vector<Layer>& v) { for (auto& l : v) { maxId = std::max(maxId, l.id); walk(l.children); } };
         for (auto& f : doc->timeline().stored) walk(f);
         if (doc->nextId() <= maxId) doc->setNextId(maxId + 1);
@@ -328,18 +392,19 @@ std::unique_ptr<Document> loadProject(const QString& path, QString* error) {
 }
 QImage readProjectThumbnail(const QString& path) {
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    const QByteArray d = f.readAll();
-    qsizetype pos = 16;
-    while (pos + 16 <= d.size()) {
-        const quint64 len = get64(d.constData() + pos + 8);
-        if (len > quint64(d.size() - pos - 16)) break;
-        if (!memcmp(d.constData() + pos, "THMB", 4)) {
+    if (!f.open(QIODevice::ReadOnly) || !f.seek(16)) return {};
+    // hop from chunk to chunk: a project made from a video can be hundreds of megabytes
+    while (f.pos() + 16 <= f.size()) {
+        const QByteArray head = f.read(16);
+        if (head.size() != 16) break;
+        const quint64 len = get64(head.constData() + 8);
+        if (len > quint64(f.size() - f.pos())) break;
+        if (!memcmp(head.constData(), "THMB", 4)) {
             QImage img;
-            img.loadFromData(reinterpret_cast<const uchar*>(d.constData() + pos + 16), int(len), "PNG");
+            img.loadFromData(f.read(qint64(len)), "PNG");
             return img;
         }
-        pos += 16 + qsizetype(len) + 4;
+        if (!f.seek(f.pos() + qint64(len) + 4)) break;
     }
     return {};
 }

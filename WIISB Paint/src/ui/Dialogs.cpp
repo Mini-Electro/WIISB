@@ -106,6 +106,7 @@ AnimExportDialog::AnimExportDialog(const Document& doc, QWidget* parent) : QDial
     m_kind = new QComboBox;
     m_kind->addItem("Animated GIF");
     m_kind->addItem("PNG pictures (one file per frame)");
+    m_kind->addItem("Video (MP4, keeps the sound)");
     m_matte = new QComboBox;
     m_matte->addItems({"Transparent", "White", "Black", "Mid grey"});
     m_matte->setToolTip("A GIF can only be fully transparent or fully solid at each pixel, so soft edges look jagged on transparent. "
@@ -125,23 +126,27 @@ AnimExportDialog::AnimExportDialog(const Document& doc, QWidget* parent) : QDial
     connect(bb, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(bb, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(m_kind, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { refresh(); });
+    if (!doc.sounds().empty()) m_kind->setCurrentIndex(2);
     refresh();
 }
 void AnimExportDialog::refresh() {
-    const bool gif = m_kind->currentIndex() == 0;
-    m_matte->setEnabled(gif);
+    const bool gif = m_kind->currentIndex() == 0, video = m_kind->currentIndex() == 2;
+    if (video && m_matte->currentIndex() == 0) m_matte->setCurrentIndex(1);   // a video can't be see-through
+    m_matte->setEnabled(gif || video);
     m_loop->setEnabled(gif);
     QString t = QString("%1 frames at %2 fps (%3 s), %4 x %5 px. ").arg(m_doc.frameCount()).arg(m_doc.fps()).arg(m_doc.durationSeconds(), 0, 'f', 2).arg(m_doc.width()).arg(m_doc.height());
     if (gif) {
         t += "GIF uses 256 colours for the whole animation. ";
         if (m_doc.fps() > kGifMaxFps) t += QString("A GIF can't play faster than %1 fps, so it will play slower than you see in the editor. ").arg(kGifMaxFps);
         if (qint64(m_doc.width()) * m_doc.height() * m_doc.frameCount() > 300'000'000LL) t += "This is a lot of pixels; it may take a while and make a large file. ";
-    } else t += "Files are named name_0001.png, name_0002.png ... and keep transparency.";
+    } else if (video) t += "The background colour shows wherever nothing is drawn.";
+    else t += "Files are named name_0001.png, name_0002.png ... and keep transparency.";
+    if (!video && !m_doc.sounds().empty()) t += " The sound is only kept by Video.";
     m_info->setText(t);
 }
 AnimExportParams AnimExportDialog::params() const {
     AnimExportParams p;
-    p.kind = m_kind->currentIndex() == 0 ? AnimKind::Gif : AnimKind::PngSequence;
+    p.kind = m_kind->currentIndex() == 0 ? AnimKind::Gif : m_kind->currentIndex() == 2 ? AnimKind::Mp4 : AnimKind::PngSequence;
     switch (m_matte->currentIndex()) {
     case 1: p.matte = Qt::white; break;
     case 2: p.matte = Qt::black; break;

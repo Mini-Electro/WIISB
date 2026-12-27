@@ -79,6 +79,8 @@ void MainWindow::registerCommands() {
         if (ok) m_anim->setFps(v);
     };
     c["anim.export"] = [this] { exportAnimation(current()); };
+    c["anim.video"] = [this] { importVideoDialog(); };
+    c["anim.sound"] = [this] { addSoundDialog(-1); };
     c["file.saveas"] = [this] { saveSession(current(), true); };
     c["file.export"] = [this] { exportSession(current()); };
     c["file.close"] = [this] { if (m_cur >= 0) closeSession(m_cur, true); };

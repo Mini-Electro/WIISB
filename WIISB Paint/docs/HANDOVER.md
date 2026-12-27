@@ -63,6 +63,17 @@ the frame rate, loop and onion skin are saved with the project but are not undo 
 * `--ref-test <dir>` runs 26 checks. Each scripted mode now has its own test settings folder, so the modes can run side by side.
   Still no physical tablet: that the switch turns a real pen off and on again is untested.
 
+## Added in 0.5.0: video import and sound in animations
+
+* `src/ui/Media.*` reads video and audio with Media Foundation; `src/ui/VideoImport.*` is the dialog and the limits;
+  `src/core/Sound.*` is the clip model and mixer; `src/ui/SoundPlayer.*` plays it (waveOut); `VideoWriter` exports MP4 with AAC.
+* Every clip is converted to 48 kHz stereo and stored in the project (`SNDS`/`SNDD` chunks, FORMAT.md). Older app versions
+  open such a project without its sound, and drop it if they save.
+* A sound starts on a frame: inserting or deleting frames before it carries it along; re-ordering frames does not.
+* Save and load run on the window's thread: about 2 s each for a 200 MB video project on the dev machine.
+* Tested with video and audio files made by the tests. **Not tested:** files from phones, cameras or other programs, HEVC, MKV, WebM,
+  Bluetooth speakers (picture/sound delay), and listening to the result.
+
 ## Start menu (added after 0.2.0's animation work)
 
 An animated start menu (`src/ui/StartScreen.*`): intro stagger, hover lift, self-painting brush ribbons, slide-up exit. `--start-test <dir>` runs 42

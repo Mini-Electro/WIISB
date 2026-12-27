@@ -10,6 +10,7 @@
 #include "ui/RadialPalette.h"
 #include "ui/Recorder.h"
 #include "ui/TextTool.h"
+#include "ui/VideoImport.h"
 #include "ui/ReferencePanel.h"
 #include "ui/StartScreen.h"
 #include "ui/Widgets.h"
@@ -44,6 +45,11 @@ public:
     bool exportSession(DocSession* s);
     bool exportAnimation(DocSession* s);                                                   // asks for format and file
     IOResult exportAnimationFile(DocSession* s, const AnimExportParams& p, const QString& target);   // no dialogs
+    // ---- video and sound ----
+    void importVideoDialog();
+    bool importVideo(const VideoImportParams& p, QString* error);             // no questions; false + empty error = cancelled
+    void addSoundDialog(int startFrame);                                      // -1 = the current frame
+    bool addSoundFile(const QString& path, int startFrame, QString* error);
     bool saveAndNew(const NewDocParams* preset = nullptr);                                 // save this project, then start another
     bool closeSession(int index, bool askUser = true);
     void openFirstDocumentIfNone();

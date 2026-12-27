@@ -111,6 +111,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(m_anim, &AnimationPanel::playbackChanged, this, [this](bool on) { m_canvas->setPlaybackLock(on); updateStatus(); });
     connect(m_anim, &AnimationPanel::playbackImage, this, [this](const QImage& img) { m_canvas->showImage(img); updateStatus(); });
     connect(m_anim, &AnimationPanel::exportRequested, this, [this] { exportAnimation(current()); });
+    connect(m_anim, &AnimationPanel::importVideoRequested, this, [this] { importVideoDialog(); });
+    connect(m_anim, &AnimationPanel::addSoundRequested, this, [this](int frame) { addSoundDialog(frame); });
     connect(m_canvas, &CanvasView::playbackInterrupted, this, [this] { m_anim->pause(); });
     connect(&st, &AppState::toolChanged, this, [this] { updateToolButtons(); updateContext(); m_canvas->update(); });
     connect(&st, &AppState::brushChanged, this, [this] {
@@ -714,7 +716,9 @@ void MainWindow::showGuide() {
         "<li>M mirrors the view (the artwork is not changed). Hide the sketch with its eye.</li>"
         "<li>File &gt; Save (project, keeps layers) and File &gt; Export (PNG, transparent).</li></ol>"
         "<h3>Hold and release keys</h3><p>Space = pan, R = rotate, Alt = sample colour, Q = radial palette. Right-click or the pen's upper button also opens the radial palette.</p>"
-        "<h3>Straighten shapes</h3><p>Draw a rough line, circle or box and keep the pen still for a moment: it snaps to a clean shape.</p>");
+        "<h3>Straighten shapes</h3><p>Draw a rough line, circle or box and keep the pen still for a moment: it snaps to a clean shape.</p>"
+        "<h3>Video and sound</h3><p>Animation &gt; Import video turns a video into frames you can draw over. Animation &gt; Add sound puts "
+        "a sound on the timeline; drag its bar to move it. Export the animation as a Video (MP4) to keep the sound.</p>");
     l->addWidget(t);
     auto* ok = new QPushButton("Close");
     connect(ok, &QPushButton::clicked, &dlg, &QDialog::accept);
@@ -740,6 +744,7 @@ void MainWindow::buildMenus() {
         m_dockRefs->raise();
         m_refs->chooseImages();
     });
+    f->addAction("Import video...", this, [this] { runCommand("anim.video"); });
     f->addSeparator();
     // Electricity is a separate app: offered only where it is installed, and started from its own folder.
     const QString electricity = qEnvironmentVariable("LOCALAPPDATA") + "/Electricity/Electricity.exe";
@@ -782,6 +787,9 @@ void MainWindow::buildMenus() {
     QMenu* an = mb->addMenu("&Animation");
     an->addAction("Turn on animation", this, [this] { runCommand("anim.on"); });
     an->addAction("Turn off animation (keep this frame only)", this, [this] { runCommand("anim.off"); });
+    an->addSeparator();
+    an->addAction("Import video...", this, [this] { runCommand("anim.video"); });
+    an->addAction("Add sound...", this, [this] { runCommand("anim.sound"); });
     an->addSeparator();
     addAct(an, "anim.new");
     addAct(an, "anim.dup");

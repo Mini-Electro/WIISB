@@ -146,6 +146,207 @@ Layer* findLayer(Document& d, const QString& name) {
     return rec(d.root());
 }
 int alphaAt(const QImage& img, int x, int y) { return qAlpha(img.pixel(x, y)); }
+
+// A plain 16-bit WAV with a 330 Hz tone, to import as a sound.
+bool writeToneWav(const QString& path, double seconds) {
+    const int rate = 44100, frames = int(rate * seconds), data = frames * 2;
+    QByteArray b;
+    auto u32le = [&](quint32 v) { for (int i = 0; i < 4; ++i) b.append(char(v >> (8 * i))); };
+    auto u16le = [&](quint16 v) { b.append(char(v)); b.append(char(v >> 8)); };
+    b.append("RIFF"); u32le(36 + data); b.append("WAVEfmt "); u32le(16); u16le(1); u16le(1); u32le(rate);
+    u32le(rate * 2); u16le(2); u16le(16); b.append("data"); u32le(data);
+    for (int i = 0; i < frames; ++i) {
+        const double swell = 0.3 + 0.7 * std::fabs(std::sin(i * 3.14159265 * 3 / rate));   // so the drawn wave has a shape
+        u16le(quint16(int16_t(9000 * swell * std::sin(i * 2 * 3.14159265 * 330 / rate))));
+    }
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(b) == b.size();
+}
+
+// Video import and sound, through the real window and timeline (the sound is turned to 0 before anything is played).
+void runVideoAndSound(MainWindow& win, const QString& outDir, Report& R, const std::function<void(const QString&)>& shot) {
+    AnimationPanel* ap = win.anim();
+    auto cur = [&]() -> DocSession* { return win.current(); };
+    auto redAt = [&](int frame) { const QColor c(cur()->doc->compositeFrame(frame).pixel(100, 100)); return c.red() > 170 && c.blue() < 90; };
+    auto blueAt = [&](int frame) { const QColor c(cur()->doc->compositeFrame(frame).pixel(100, 100)); return c.blue() > 170 && c.red() < 90; };
+
+    // a two-second test video: one second red, one second blue, with a tone
+    const QString video = outDir + "/source.mp4", tone = outDir + "/chime.wav";
+    QString err;
+    {
+        Document d(640, 360, 72);
+        d.setActive(d.addPaintLayer("Ink"));
+        d.enableAnimation(10);
+        for (int i = 0; i < 20; ++i) {
+            if (i) d.addFrame(false);
+            QImage img(640, 360, QImage::Format_ARGB32_Premultiplied);
+            img.fill(i < 10 ? QColor(215, 30, 30) : QColor(30, 40, 215));
+            d.active()->pixels.place(img, 0, 0);
+        }
+        std::vector<int16_t> pcm(size_t(kSoundRate) * 4);
+        for (size_t i = 0; i < pcm.size() / 2; ++i) pcm[i * 2] = pcm[i * 2 + 1] = int16_t(8000 * std::sin(i * 2 * 3.14159265 * 440 / kSoundRate));
+        SoundClip c;
+        c.name = "tone";
+        c.pcm = std::make_shared<const std::vector<int16_t>>(std::move(pcm));
+        d.addSound(c);
+        R.check(writeAnimationMp4(d, video, Qt::white, &err), "a test video is made " + err);
+        R.check(writeToneWav(tone, 1.5), "a test sound is made");
+    }
+
+    VideoImportParams p;
+    p.path = video;
+    p.fps = 10;
+    const int tabs = win.sessionCount();
+    R.check(win.importVideo(p, &err), "Import video as a new animation " + err);
+    pump(250);
+    R.check(win.sessionCount() == tabs + 1 && cur()->title == "source", "it opens in its own tab, named after the file");
+    R.check(cur()->doc->animated() && cur()->doc->frameCount() == 20 && cur()->doc->fps() == 10, "2 s at 10 fps = 20 frames");
+    R.check(cur()->doc->width() == 640 && cur()->doc->height() == 360, "the canvas has the video's size");
+    R.check(redAt(0) && redAt(9) && blueAt(10) && blueAt(19), "each frame holds its own picture");
+    R.check(cur()->doc->root().size() == 2 && cur()->doc->root().back().name == "Drawing" && cur()->doc->activeId() == cur()->doc->root().back().id,
+            "there is an empty layer on top to draw on");
+    R.check(cur()->doc->sounds().size() == 1 && std::fabs(cur()->doc->sounds()[0].seconds() - 2.0) < 0.1 && cur()->doc->sounds()[0].startFrame == 0,
+            "the video's sound came with it");
+    R.check(cur()->dirty, "the new project is marked unsaved");
+
+    // add a sound on frame 6, then drag it in the timeline with the mouse
+    ap->goTo(5);
+    pump(100);
+    R.check(win.addSoundFile(tone, -1, &err), "Add sound " + err);
+    pump(200);
+    R.check(cur()->doc->sounds().size() == 2 && cur()->doc->sounds()[1].startFrame == 5 && cur()->doc->sounds()[1].name == "chime", "it starts on the current frame");
+    shot("video_with_two_sounds");
+    auto* strip = ap->findChild<FrameStrip*>();
+    R.check(strip && strip->bars().size() == 2 && strip->lanes() == 2, "the two sounds are on two lanes under the frames");
+    auto startOf = [&](int id) { for (const SoundClip& c : cur()->doc->sounds()) if (c.id == id) return c.startFrame; return -1; };
+    const int chime = cur()->doc->sounds()[1].id;
+    if (strip) {
+        QPoint from;
+        for (const auto& b : strip->bars()) if (b.id == chime) from = QPoint(b.rect.left() + 20, b.rect.center().y());
+        const QPoint to = from + QPoint(3 * FrameStrip::kCellW, 0);
+        auto mouse = [&](QEvent::Type type, const QPoint& at, Qt::MouseButtons held) {
+            QMouseEvent e(type, QPointF(at), QPointF(strip->mapToGlobal(at)), Qt::LeftButton, held, Qt::NoModifier);
+            QApplication::sendEvent(strip, &e);
+            pump();
+        };
+        mouse(QEvent::MouseButtonPress, from, Qt::LeftButton);
+        mouse(QEvent::MouseMove, to, Qt::LeftButton);
+        mouse(QEvent::MouseButtonRelease, to, Qt::NoButton);
+    }
+    R.check(startOf(chime) == 8, QString("dragging the bar 3 frames along moves the sound to frame 9 (frame %1)").arg(startOf(chime) + 1));
+    win.runCommand("edit.undo");
+    R.check(startOf(chime) == 5, "and undo puts it back");
+    win.runCommand("edit.redo");
+    R.check(startOf(chime) == 8, "redo moves it again");
+
+    // playback with sound (volume 0: the check must not make noise)
+    for (const SoundClip c : std::vector<SoundClip>(cur()->doc->sounds())) ap->setSoundVolume(c.id, 0.f);
+    ap->setSoundOn(true);
+    ap->goTo(0);
+    ap->setLoop(true);
+    ap->play();
+    const bool withSound = ap->soundPlaying();
+    R.note(withSound ? "a sound device was opened for playback" : "no sound device: sound playback not checked on this PC");
+    pump(900);
+    R.check(ap->playing() && ap->playFrame() >= 6 && ap->playFrame() <= 10, QString("after 0.9 s at 10 fps playback is at frame %1").arg(ap->playFrame() + 1));
+    shot("playing_with_sound");
+    pump(1600);
+    R.check(ap->playing() && ap->playFrame() >= 3 && ap->playFrame() <= 8, QString("it loops round with the sound (frame %1 after 2.5 s)").arg(ap->playFrame() + 1));
+    ap->pause();
+    R.check(!ap->soundPlaying(), "stopping the animation stops the sound");
+    ap->goTo(0);
+    ap->setLoop(false);
+    ap->play();
+    pump(2700);
+    R.check(!ap->playing() && !ap->soundPlaying() && cur()->doc->currentFrame() == 19, "without Loop it stops on the last frame");
+    ap->setSoundOn(false);
+    ap->goTo(0);
+    ap->play();
+    R.check(ap->playing() && !ap->soundPlaying(), "with Sound off it plays silently");
+    ap->pause();
+    ap->setSoundOn(true);
+    ap->setLoop(true);
+
+    // make room for a sound that runs past the end
+    const int before = cur()->doc->frameCount();
+    ap->fitToSound(chime);      // starts on frame 9, lasts 1.5 s
+    R.check(cur()->doc->frameCount() == 23 && startOf(chime) == 8, QString("frames are added until the sound ends (%1 -> %2)").arg(before).arg(cur()->doc->frameCount()));
+    win.runCommand("edit.undo");
+    R.check(cur()->doc->frameCount() == before, "undoably");
+
+    // save, reopen, export
+    const QString project = outDir + "/video_project.wpaint", out = outDir + "/video_export.mp4";
+    cur()->path = project;
+    R.check(win.saveSession(cur(), false), "save the project");
+    auto loaded = loadProject(project, &err);
+    R.check(loaded && loaded->sounds().size() == 2 && loaded->frameCount() == 20 && loaded->sounds()[1].startFrame == 8 && loaded->sounds()[1].volume == 0.f,
+            "the sounds, their places and volumes are in the file " + err);
+    for (const SoundClip c : std::vector<SoundClip>(cur()->doc->sounds())) ap->setSoundVolume(c.id, 1.f);
+    AnimExportParams vp;
+    vp.kind = AnimKind::Mp4;
+    vp.matte = Qt::white;
+    const IOResult er = win.exportAnimationFile(cur(), vp, out);
+    MediaInfo info;
+    R.check(er.ok && probeMedia(out, info, &err) && info.video && info.audio && info.width == 640 && std::fabs(info.seconds - 2.0) < 0.2,
+            "export as a video with sound " + er.error + err);
+    {
+        AnimExportDialog d(*cur()->doc, &win);
+        d.show();
+        pump(150);
+        R.check(d.params().kind == AnimKind::Mp4 && d.params().matte.isValid(), "with sounds, the export dialog starts on Video");
+        d.grab().save(outDir + "/dialog_export_animation.png");
+        MediaInfo src;
+        R.check(probeMedia(video, src, &err) && src.video && src.audio, "the video can be examined for the import dialog");
+        VideoImportDialog imp(video, src, cur()->doc.get(), &win);
+        imp.show();
+        pump(400);
+        imp.grab().save(outDir + "/dialog_import_video.png");
+        R.check(!imp.params().newProject && imp.params().fps == 10 && std::fabs(imp.params().end - 2.0) < 0.2, "the dialog offers this project, at its speed, the whole video");
+    }
+
+    // close it while it is playing
+    ap->play();
+    pump(200);
+    int index = -1;
+    for (int i = 0; i < win.sessionCount(); ++i) if (win.sessionAt(i) == cur()) index = i;
+    R.check(win.closeSession(index, false) && !ap->playing() && !ap->soundPlaying(), "closing a project while it plays stops it cleanly");
+    pump(150);
+
+    // into an animation that already has drawings: after the current frame, at its speed, undone in one step
+    NewDocParams np;
+    np.width = 800; np.height = 800; np.name = "Mine"; np.animation = true; np.fps = 8; np.transparent = false;
+    win.newDocument(np);
+    pump(100);
+    cur()->doc->active()->pixels.setPixel(10, 10, 0xFF000000u);
+    ap->newFrame();
+    ap->goTo(0);
+    p.newProject = false;
+    p.start = 0.5;
+    p.end = 1.5;
+    R.check(win.importVideo(p, &err), "Import part of a video into this animation " + err);
+    pump(200);
+    R.check(cur()->doc->frameCount() == 10 && cur()->doc->fps() == 8 && cur()->doc->currentFrame() == 1, "8 frames go in after frame 1, at 8 fps");
+    const QImage second = cur()->doc->compositeFrame(1);
+    R.check(QColor(second.pixel(400, 400)).red() > 170 && QColor(second.pixel(400, 40)) == QColor(Qt::white), "fitted to the canvas, over the paper");
+    R.check(cur()->doc->sounds().size() == 1 && cur()->doc->sounds()[0].startFrame == 1 && std::fabs(cur()->doc->sounds()[0].seconds() - 1.0) < 0.1,
+            "its sound begins with it");
+    win.runCommand("edit.undo");
+    R.check(cur()->doc->frameCount() == 2 && cur()->doc->sounds().empty(), "one undo takes the video and its sound away");
+
+    // a blank still picture: becomes the video, with no empty first frame
+    NewDocParams still;
+    still.width = 640; still.height = 360; still.transparent = false; still.name = "Blank";
+    win.newDocument(still);
+    pump(100);
+    p.start = 0;
+    p.end = 1.0;
+    p.fps = 6;
+    p.sound = false;
+    R.check(win.importVideo(p, &err) && cur()->doc->frameCount() == 6 && cur()->doc->fps() == 6 && redAt(0) && cur()->doc->sounds().empty(),
+            "into a blank still picture: exactly the video's frames " + err);
+    R.check(!win.importVideo(VideoImportParams{outDir + "/missing.mp4"}, &err) && !err.isEmpty(), "a missing file is refused with a reason");
+    R.check(!win.addSoundFile(outDir + "/animtest_missing.mp3", -1, &err) && !err.isEmpty(), "so is a missing sound");
+}
 } // namespace
 
 int runSelfTest(MainWindow& win, const QString& outDir) {
@@ -960,6 +1161,9 @@ int runAnimTest(MainWindow& win, const QString& outDir) {
     S.key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier, "Z");
     R.check(cur()->doc->animated(), "redo turns it on again");
     shot("turned_on");
+
+    // ---- 12. video import and sound
+    runVideoAndSound(win, outDir, R, shot);
 
     R.lines << QString("\n%1 checks, %2 failed").arg(R.checks).arg(R.fails);
     QFile rf(outDir + "/animtest_report.txt");

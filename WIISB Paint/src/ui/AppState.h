@@ -63,6 +63,7 @@ struct DocSession {
     bool dirty = false;
     bool saving = false;
     qint64 dirtyRevision = 0, savedRevision = 0;
+    qint64 snapshotRevision = -1;   // what the last recovery snapshot held
     ViewState view;
     QString lastExportPath;
     QDateTime lastSaved;

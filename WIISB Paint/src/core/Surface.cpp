@@ -69,6 +69,19 @@ void Surface::blit(const QImage& src, int ox, int oy, bool replace) {
         }
     }
 }
+void Surface::place(const QImage& src, int ox, int oy) {
+    const QImage img = src.format() == QImage::Format_ARGB32_Premultiplied ? src : src.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    const QRect at = QRect(ox, oy, img.width(), img.height()).intersected(rect());
+    if (at.isEmpty()) return;
+    for (int ty = at.top() >> kTileShift; ty <= (at.bottom() >> kTileShift); ++ty)
+        for (int tx = at.left() >> kTileShift; tx <= (at.right() >> kTileShift); ++tx) {
+            const QRect part = at.intersected(QRect(tx * kTile, ty * kTile, kTile, kTile));
+            Tile* t = writableTile(tx, ty);
+            for (int y = part.top(); y <= part.bottom(); ++y)
+                std::memcpy(t->px + ((y & kTileMask) << kTileShift) + (part.left() & kTileMask),
+                            reinterpret_cast<const u32*>(img.constScanLine(y - oy)) + (part.left() - ox), size_t(part.width()) * 4);
+        }
+}
 QRect Surface::contentBounds() const {
     int x0 = m_w, y0 = m_h, x1 = -1, y1 = -1;
     for (auto& kv : m_tiles) {

@@ -83,8 +83,20 @@ A flip-book: every frame is a complete set of layers.
   frame is in `META`.
 * `FPLN` (one per layer of each other frame): `u32 frame index` followed by the same payload as `LPLN`.
 * Layers have an extra `"carry": true|false` key. A "carry" layer (paper, background) copies its pixels into every new blank frame.
+* `"noOnion": true` (app 0.5.0; written only when set) keeps a layer out of the onion skin. Imported video layers have it.
 * Limits on load: at most 2000 frames and 100,000 layers in total, `fps` 1..120. A version-2 file with no `ANIM`
   chunk, an out-of-range frame index, or a layer id that does not belong to its frame is refused.
+
+### Sound (animations only, added in app 0.5.0)
+
+* `SNDS` (JSON): `{ "rate": 48000, "channels": 2, "clips": [ { "id": 40, "name": "boing", "start": 3, "volume": 1.0,
+  "samples": 24000 } ] }`. `start` is the frame the clip begins on, `samples` the number of left/right pairs, `volume` 0..2.
+* `SNDD` (one per clip): `u32 clip index`, then Qt `qCompress()` output of the clip's signed 16-bit interleaved stereo.
+* The sound is stored in the project, so it does not depend on the file it came from.
+* Limits on load: at most 32 clips, 10 minutes each, 30 minutes in total.
+
+The header version stays 2. An app older than 0.5.0 skips these chunks: it opens the animation without sound, and saving
+there drops it.
 
 ## Validation done on load
 

@@ -233,6 +233,7 @@ bool MainWindow::closeSession(int index, bool askUser) {
         if (box.clickedButton() == save) { if (!saveSession(s, false)) return false; }
         else if (box.clickedButton() != discard) return false;
     }
+    if (m_anim->session() == s) m_anim->setSession(nullptr);   // stops playback before the project goes away
     removeRecovery(s);
     if (s == current()) recordNow();
     m_recorder.release(s);
@@ -300,6 +301,9 @@ void MainWindow::writeRecovery(DocSession* s, bool sync) {
     auto copy = std::make_shared<Document>(s->doc->width(), s->doc->height(), s->doc->dpi());
     copy->restoreState(s->doc->captureState(), nullptr, nullptr);
     copy->setNextId(s->doc->nextId());
+    copy->setFps(s->doc->fps());                      // animation settings are not part of the undo state
+    copy->setLoopPlayback(s->doc->loopPlayback());
+    copy->setOnionSkin(s->doc->onionSkin());
     const QString dir = recoveryDir(), uid = s->uid;
     QJsonObject meta;
     meta["title"] = s->title;
@@ -315,8 +319,12 @@ void MainWindow::writeRecovery(DocSession* s, bool sync) {
     else std::thread(job).detach();
 }
 void MainWindow::snapshotRecoveryNow() {
-    for (auto& d : m_docs)
-        if (d->dirty && !(m_canvas->interacting() && m_canvas->session() == d.get())) writeRecovery(d.get(), false);
+    for (auto& d : m_docs) {
+        // unchanged since the last snapshot: don't write it again (a project made from a video can be large)
+        if (!d->dirty || d->dirtyRevision == d->snapshotRevision || (m_canvas->interacting() && m_canvas->session() == d.get())) continue;
+        writeRecovery(d.get(), false);
+        d->snapshotRevision = d->dirtyRevision;
+    }
 }
 void MainWindow::checkRecovery() {
     QDir d(recoveryDir());
@@ -569,6 +577,17 @@ void MainWindow::showReferencePreview(const QImage& img, const QString& title) {
 IOResult MainWindow::exportAnimationFile(DocSession* s, const AnimExportParams& p, const QString& target) {
     if (!s || !s->doc || !s->doc->animated()) return IOResult::fail("This project is not an animation.");
     m_anim->pause();
+    if (p.kind == AnimKind::Mp4) {
+        QProgressDialog progress("Making the video...", "Cancel", 0, s->doc->frameCount(), this);
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(800);
+        QString error;
+        const bool ok = writeAnimationMp4(*s->doc, target, p.matte.isValid() ? p.matte : QColor(Qt::white), &error, [&](int done, int) {
+            progress.setValue(done);
+            return !progress.wasCanceled();
+        });
+        return ok ? IOResult::success() : IOResult::fail(error);   // cancelled: no message
+    }
     QApplication::setOverrideCursor(Qt::BusyCursor);
     IOResult r;
     if (p.kind == AnimKind::Gif) {
@@ -600,14 +619,185 @@ bool MainWindow::exportAnimation(DocSession* s) {
         target = QFileDialog::getSaveFileName(this, "Export animated GIF", start, "Animated GIF (*.gif)");
         if (target.isEmpty()) return false;
         if (!target.endsWith(".gif", Qt::CaseInsensitive)) target += ".gif";
+    } else if (p.kind == AnimKind::Mp4) {
+        const QString start = s->lastExportPath.endsWith(".mp4", Qt::CaseInsensitive)
+            ? s->lastExportPath : QDir(QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)).filePath(s->title + ".mp4");
+        target = QFileDialog::getSaveFileName(this, "Export video", start, "Video (*.mp4)");
+        if (target.isEmpty()) return false;
+        if (!target.endsWith(".mp4", Qt::CaseInsensitive)) target += ".mp4";
     } else {
         target = QFileDialog::getExistingDirectory(this, "Choose a folder for the PNG pictures", pictures);
         if (target.isEmpty()) return false;
     }
     const IOResult r = exportAnimationFile(s, p, target);
-    if (!r.ok) { QMessageBox::critical(this, "Export failed", r.error); return false; }
-    if (p.kind == AnimKind::Gif) s->lastExportPath = target;      // the project path is never touched
+    if (!r.ok) { if (!r.error.isEmpty()) QMessageBox::critical(this, "Export failed", r.error); return false; }
+    if (p.kind != AnimKind::PngSequence) s->lastExportPath = target;      // the project path is never touched
     statusBar()->showMessage(QString("Exported %1 frames to %2").arg(s->doc->frameCount()).arg(QDir::toNativeSeparators(target)), 6000);
+    return true;
+}
+
+// ------------------------------------------------------------------------------ video and sound
+namespace {
+QString rememberedFolder(const char* key, QStandardPaths::StandardLocation fallback) {
+    const QString dir = AppState::I().settings().value(key).toString();
+    return dir.isEmpty() || !QDir(dir).exists() ? QStandardPaths::writableLocation(fallback) : dir;
+}
+} // namespace
+
+void MainWindow::importVideoDialog() {
+    m_anim->pause();
+    const QString path = QFileDialog::getOpenFileName(this, "Import video", rememberedFolder("video/folder", QStandardPaths::MoviesLocation),
+                                                      "Videos (" + videoFilePatterns().join(' ') + ");;All files (*.*)");
+    if (path.isEmpty()) { m_canvas->setFocus(); return; }
+    AppState::I().settings().setValue("video/folder", QFileInfo(path).absolutePath());
+    MediaInfo info;
+    QString error;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool readable = probeMedia(path, info, &error);
+    QApplication::restoreOverrideCursor();
+    if (!readable || !info.video) {
+        QMessageBox::warning(this, "Import video", readable ? QString("This file has no pictures. Use Add sound for audio files.") : error);
+        return;
+    }
+    DocSession* s = current();
+    VideoImportDialog dlg(path, info, s ? s->doc.get() : nullptr, this);
+    if (dlg.exec() == QDialog::Accepted && !importVideo(dlg.params(), &error) && !error.isEmpty())
+        QMessageBox::warning(this, "Import video", error);
+    m_canvas->setFocus();
+}
+
+bool MainWindow::importVideo(const VideoImportParams& p, QString* error) {
+    if (error) error->clear();
+    auto fail = [&](const QString& why) { if (error) *error = why; return false; };
+    m_anim->pause();
+    MediaInfo info;
+    QString problem;
+    if (!probeMedia(p.path, info, &problem)) return fail(problem);
+    DocSession* into = p.newProject ? nullptr : current();
+    const VideoImportPlan plan = planVideoImport(info, p, into ? into->doc.get() : nullptr);
+    if (!plan.problem.isEmpty()) return fail(plan.problem);
+
+    // Read everything first: if it fails or is cancelled, nothing has been touched.
+    std::vector<Surface> pictures;
+    pictures.reserve(size_t(plan.frames));
+    {
+        QProgressDialog progress("Reading the video...", "Cancel", 0, plan.frames, this);
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(600);
+        const QPoint at((plan.canvas.width() - plan.picture.width()) / 2, (plan.canvas.height() - plan.picture.height()) / 2);
+        qint64 last = 0;
+        const bool read = readVideoFrames(p.path, p.start, plan.fps, plan.frames, [&](int i, const QImage& img) {
+            if (!pictures.empty() && img.cacheKey() == last) pictures.push_back(pictures.back());   // the same picture: shared, not copied
+            else {
+                Surface s(plan.canvas.width(), plan.canvas.height(), 0);
+                s.place(img.size() == plan.picture ? img : img.scaled(plan.picture, Qt::IgnoreAspectRatio, Qt::SmoothTransformation), at.x(), at.y());
+                pictures.push_back(std::move(s));
+            }
+            last = img.cacheKey();
+            progress.setValue(i + 1);
+            return !progress.wasCanceled();
+        }, &problem);
+        if (!read) return fail(problem);
+    }
+    const QString name = QFileInfo(p.path).completeBaseName();
+    SoundClip clip;
+    clip.name = name;
+    QString soundProblem;
+    if (p.sound && info.audio) {
+        std::vector<int16_t> samples;
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        if (readAudio(p.path, p.start, double(plan.frames) / plan.fps, samples, &soundProblem))
+            clip.pcm = std::make_shared<const std::vector<int16_t>>(std::move(samples));
+        QApplication::restoreOverrideCursor();
+    }
+
+    bool heard = false;
+    if (!into) {
+        auto doc = std::make_unique<Document>(plan.canvas.width(), plan.canvas.height(), 72);
+        doc->addPaintLayer("Video");
+        doc->setActive(doc->addPaintLayer("Drawing"));
+        doc->enableAnimation(plan.fps);
+        if (doc->addPictureFrames(std::move(pictures), "Video") < 0) return fail("There is no room for that many frames.");
+        doc->gotoFrame(0);
+        heard = clip.pcm && doc->addSound(clip) >= 0;
+        DocSession* s = addSession(std::move(doc), name, QString(), true);
+        if (AppState::I().settings().value("rec/auto", true).toBool()) {
+            m_recorder.start(s);
+            recordNow();
+            updateRecordLabel();
+        }
+        m_dockAnim->show();
+    } else {
+        Document& d = *into->doc;
+        into->hist->begin();
+        if (!d.animated()) {
+            d.enableAnimation(plan.fps);
+            carryPaperLayers(d.root());
+        } else if (d.untouched()) d.setFps(plan.fps);
+        const int first = d.addPictureFrames(std::move(pictures), "Video");
+        if (first < 0) { into->hist->cancel(); return fail("There is no room for that many frames."); }
+        if (clip.pcm) {
+            clip.startFrame = first;
+            heard = d.addSound(clip) >= 0;
+        }
+        into->hist->commit("Import video");
+        m_dockAnim->show();
+        m_canvas->invalidateAll();
+        m_layers->refresh();
+        m_anim->reload();
+        onEdited("Import video");
+    }
+    statusBar()->showMessage(QString("Imported %1 frames%2. Draw on the layer above the video.")
+                                 .arg(plan.frames).arg(heard ? " and the sound" : ""), 8000);
+    if (p.sound && info.audio && !heard && !m_suppressPrompts)
+        QMessageBox::information(this, "Import video", "The pictures were imported, but not the sound. " +
+                                 (soundProblem.isEmpty() ? QString("The project has no room for more sound.") : soundProblem));
+    return true;
+}
+
+void MainWindow::addSoundDialog(int startFrame) {
+    DocSession* s = current();
+    if (!s) return;
+    m_anim->pause();
+    const QString path = QFileDialog::getOpenFileName(this, "Add sound", rememberedFolder("sound/folder", QStandardPaths::MusicLocation),
+                                                      "Sounds and videos (" + soundFilePatterns().join(' ') + ");;All files (*.*)");
+    if (!path.isEmpty()) {
+        AppState::I().settings().setValue("sound/folder", QFileInfo(path).absolutePath());
+        QString error;
+        if (!addSoundFile(path, startFrame, &error)) QMessageBox::warning(this, "Add sound", error);
+    }
+    m_canvas->setFocus();
+}
+
+bool MainWindow::addSoundFile(const QString& path, int startFrame, QString* error) {
+    auto fail = [&](const QString& why) { if (error) *error = why; return false; };
+    DocSession* s = current();
+    if (!s) return fail("Open or start a project first.");
+    m_anim->pause();
+    std::vector<int16_t> samples;
+    QString problem;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool read = readAudio(path, 0, 0, samples, &problem);
+    QApplication::restoreOverrideCursor();
+    if (!read) return fail(problem);
+    if (!s->doc->animated()) {
+        m_anim->turnOn(12);      // sound belongs to animations
+        m_dockAnim->show();
+    }
+    const bool cut = samples.size() / 2 >= kMaxSoundSamples;
+    SoundClip clip;
+    clip.name = QFileInfo(path).completeBaseName();
+    clip.startFrame = startFrame < 0 ? s->doc->currentFrame() : startFrame;
+    clip.pcm = std::make_shared<const std::vector<int16_t>>(std::move(samples));
+    if (!m_anim->addSound(clip))
+        return fail(QString("There is no room for this sound: a project takes %1 sounds and %2 minutes of sound in all.")
+                        .arg(kMaxSounds).arg(kMaxTotalSoundSamples / (size_t(kSoundRate) * 60)));
+    const SoundClip& added = s->doc->sounds().back();
+    const bool longer = added.startFrame + added.lengthInFrames(s->doc->fps()) > s->doc->frameCount();
+    QString message = QString("Added \"%1\" from frame %2. ").arg(clip.name).arg(added.startFrame + 1);
+    message += longer ? "It runs past the last frame: right-click its bar to add frames for it." : "Drag its bar in the timeline to move it.";
+    if (cut) message += " Only the first 10 minutes were taken.";
+    statusBar()->showMessage(message, 10000);
     return true;
 }
 

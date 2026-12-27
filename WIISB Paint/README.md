@@ -8,6 +8,19 @@ No account, no ads, no subscription, no cloud. It is one `.exe` (plus the Qt DLL
 > [docs/M10K_CHECKLIST.md](docs/M10K_CHECKLIST.md); until you tick them, treat pen pressure and the express-key/ring workflow
 > as untested on real hardware. See [Tested and untested](#tested-and-untested).
 
+## Video and sound in animations (0.5.0)
+
+* **Import video** (*Animation* or *File* menu, or the timeline). Pick the part you want, the frames per second and the size.
+  It becomes a new animation, or goes into the open one after the current frame. Each frame's picture sits on a **Video** layer
+  with an empty layer above it to draw on; onion skin leaves the video layer out. The video's sound can come with it.
+* **Add sound** puts an audio file (or a video's sound) on the timeline, starting on the current frame. Drag its bar to move it;
+  right-click for volume, "add blank frames until this sound ends" and remove. Sounds are saved inside the project.
+* **Export** as **Video (MP4)** to keep the sound. A GIF cannot hold sound.
+
+Video frames are pictures held in memory, so long or large videos are limited (2000 frames; at most 2 GB, or a quarter of
+this PC's memory). A 10 s clip at 12 fps and 1280 x 720 takes about 450 MB of memory and saves as roughly 200 MB.
+Which formats open depends on the codecs Windows has: MP4, MOV, WMV, AVI, MP3, WAV and M4A are the usual ones.
+
 ## Recording and text (0.4.0)
 
 * New pictures and animations are **recorded as you make them**: the artwork, layers, reference pictures and animation
@@ -109,7 +122,7 @@ frame thumbnails (click to go to a frame, drag to re-order, right-click for Dupl
 any time and saved with the project), Loop and Onion skin (previous frame red, next frame green). Each frame is a full set of layers; a layer marked
 "Keep the selected layer in every new frame" (the Paper layer is marked automatically) is copied into each new blank frame. Playback follows the clock,
 so it lasts frames / fps seconds even if the computer is slow (frames are skipped, and it says so). Touching the canvas with the pen stops playback.
-Export an animated GIF (shared 256-colour palette; a GIF cannot play faster than 50 fps) or a numbered PNG sequence. All frame edits are undoable.
+Export a video (MP4, with sound), an animated GIF (shared 256-colour palette; a GIF cannot play faster than 50 fps) or a numbered PNG sequence. All frame and sound edits are undoable.
 
 | Key | Action | Key | Action |
 |-----|--------|-----|--------|
@@ -140,6 +153,9 @@ The app never edits driver files and needs no vendor SDK. Program the keys in th
 | Animation workflow, 89 checks: new animated project, drawing 6 frames with a simulated pen, N / Shift+N / , / . / P keys, frame rate box (12, 6, 120 limit), timed playback at 10 fps, pen-touch stops playback, onion skin, delete/duplicate/drag-reorder with undo, save/close/reopen, Save and new project, GIF decoded by Qt and PNG sequence, still to animation and back | `WIISBPaint.exe --anim-test <dir>`, **simulated** pen, real widgets | pass |
 | Animation core: timeline operations, undo across frames, v2 file round trip, corrupt/truncated v2 files, exact GIF delays and LZW (decoded by Qt's GIF reader), transparency, PNG sequence | `wiisb_tests.exe`, 13 `anim_*`/`gif_*` tests | pass |
 | Start menu, 42 checks: intro, hover and exit animation, frame timing at 1366x768 and full screen, pen and shortcut blocking, every card, recent projects, the start-up switch, small window, light theme, animations off | `WIISBPaint.exe --start-test <dir>`, simulated pen/mouse/keys | pass |
+| Video and sound: mixing, timing, undo, saving, damaged files; MP4 written and read back (colours and tone at the right times, sideways phone-style video, odd and large canvases); WAV conversion; playback position on this PC's sound device | `wiisb_tests.exe`, 15 `sound_*`/`media_*`/`video_*`/`surface_*` tests, **files made by the tests themselves** | pass |
+| Video import and sound through the real window: import, add, drag a bar, play and loop, save, reopen, export, close while playing | `WIISBPaint.exe --anim-test`, simulated mouse | pass |
+| Video from a phone, camera or other program; hearing the sound by ear | **not done** | **untested** |
 | Reference pictures and the tablet question/switch, 26 checks: gallery, background on a transparent canvas and on white paper, not in the exported PNG, remembered per project, first-start answers, Settings switch | `WIISBPaint.exe --ref-test <dir>`, simulated | pass |
 | Whole sticker workflow, 46 checks | `WIISBPaint.exe --selftest` on the real Windows platform, **simulated** pen events and synthetic key/wheel/mouse events | pass |
 | UI at 1366x768 and 1920x1080, dark and light | screenshots reviewed by eye | fits, readable |
@@ -152,8 +168,8 @@ The app never edits driver files and needs no vendor SDK. Program the keys in th
 
 On-canvas transform handles (a numeric Transform dialog exists), snapping/symmetry/straight-line guides, WinTab,
 OpenRaster/PSD, and Milestone 4 extensions (comic panels and speech bubbles, richer paint mixing, time-lapse) are
-roadmap only. Animation is a basic frame-by-frame editor: no audio, no per-frame timing (one speed for the whole project), no video export
-(GIF and PNG pictures only), no tweening. Their controls are deliberately not in the UI.
+roadmap only. Animation is a basic frame-by-frame editor: no per-frame timing (one speed for the whole project), no tweening,
+and sounds cannot be trimmed or faded. Their controls are deliberately not in the UI.
 
 ## Project layout
 

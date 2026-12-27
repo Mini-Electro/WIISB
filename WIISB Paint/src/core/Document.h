@@ -1,5 +1,6 @@
 // Document model: layer tree, selection, compositor. No GUI/widget dependencies.
 #pragma once
+#include "Sound.h"
 #include "Surface.h"
 #include <QString>
 #include <memory>
@@ -17,6 +18,7 @@ struct Layer {
     bool clip = false;       // clipped to the layer below it (its alpha is the clipping base)
     bool reference = false;  // marked as a fill/boundary reference layer
     bool carry = false;      // animation: this layer's pixels are copied into every new blank frame (backgrounds, paper)
+    bool noOnion = false;    // animation: never shown as onion skin (imported video, which would cover the whole canvas)
     bool expanded = true;    // folders
     float opacity = 1.f;
     Blend blend = Blend::Normal;
@@ -34,6 +36,7 @@ struct DocState {
     std::vector<std::vector<Layer>> frames;
     int curFrame = 0;
     bool animated = false;
+    std::vector<SoundClip> sounds;
     std::shared_ptr<const Surface> selection;
     int nextId = 1;
     int activeId = -1;
@@ -65,6 +68,7 @@ struct Timeline {
     bool loop = true;
     bool onion = false;                          // onion-skin the neighbouring frames while drawing
     std::vector<std::vector<Layer>> stored;      // one slot per frame; stored[current] is empty
+    std::vector<SoundClip> sounds;               // each starts on a frame; inserting or deleting frames carries them along
 };
 
 class Document {
@@ -125,6 +129,20 @@ public:
     int addFrame(bool duplicateCurrent);         // inserted after the current frame and selected; -1 if refused
     bool removeFrame(int i);                     // the last remaining frame can't be removed
     bool moveFrame(int from, int to);
+    // One frame, with nothing drawn on it except background (carry) layers: a new animation nobody has touched.
+    bool untouched() const;
+    // Adds one frame per picture after the current one, with the picture in a layer called `layerName` (above the
+    // background layers, below the drawing). An untouched blank frame is replaced. Returns the index of the first new
+    // frame, or -1. Used by video import.
+    int addPictureFrames(std::vector<Surface> pictures, const QString& layerName);
+
+    // ---- sound (animations only) ----
+    const std::vector<SoundClip>& sounds() const { return m_tl.sounds; }
+    int addSound(SoundClip clip);                 // returns its id, or -1 (still picture, empty, or over a limit)
+    bool removeSound(int id);
+    bool moveSound(int id, int startFrame);       // kept inside the animation
+    bool setSoundVolume(int id, float volume);
+
     QImage compositeFrame(int i, bool skipCarry = false) const;   // premultiplied composite of any frame (skipCarry hides paper/background layers)
     const std::vector<Layer>& frameLayers(int i) const;   // layers of frame i (the live ones for the current frame)
     const Timeline& timeline() const { return m_tl; }
