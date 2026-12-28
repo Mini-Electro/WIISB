@@ -28,3 +28,17 @@ foreach ($a in $apps) {
   Copy-Item $newest.FullName (Join-Path $dest $a.To) -Force
   "{0}: {1} -> {2:N1} MB" -f $a.To, $newest.Name, ((Get-Item (Join-Path $dest $a.To)).Length / 1MB)
 }
+
+# Electricity (the Roblox launcher) keeps its source outside this repository; set ELECTRICITY_DIR if it moves.
+# It is built self-contained, so installing it never asks anyone to download .NET first. The setup is the program.
+$electricity = if ($env:ELECTRICITY_DIR) { $env:ELECTRICITY_DIR } else { "D:\Roblox\Electricity" }
+$project = Join-Path $electricity "src\Electricity\Electricity.csproj"
+if (-not (Test-Path $project)) { throw "Electricity source not found in $electricity  (set ELECTRICITY_DIR)" }
+$dotnet = Join-Path $env:LOCALAPPDATA "Microsoft\dotnet-sdk\dotnet.exe"
+if (-not (Test-Path $dotnet)) { $dotnet = "dotnet" }
+# Its own output folder, so the build in the project's dist folder is left as it is.
+$out = Join-Path $root "src-tauri\target\electricity"
+& $dotnet publish $project -c Release -o $out --self-contained true -p:EnableCompressionInSingleFile=true -p:DebugType=none --nologo -v quiet
+if ($LASTEXITCODE -ne 0) { throw "Electricity build failed" }
+Copy-Item (Join-Path $out "Electricity.exe") (Join-Path $dest "Electricity-setup.exe") -Force
+"Electricity-setup.exe: {0:N1} MB" -f ((Get-Item (Join-Path $dest "Electricity-setup.exe")).Length / 1MB)

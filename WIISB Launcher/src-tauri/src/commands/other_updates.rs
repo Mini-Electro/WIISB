@@ -36,10 +36,11 @@ enum Scheme {
     Ecdsa,
 }
 
-fn scheme(id: &str) -> (&'static str, Scheme) {
+fn scheme(id: &str) -> Option<(&'static str, Scheme)> {
     match id {
-        "browser" => ("browser-latest", Scheme::Ecdsa),
-        _ => ("chat-latest", Scheme::Minisign),
+        "chat" => Some(("chat-latest", Scheme::Minisign)),
+        "browser" => Some(("browser-latest", Scheme::Ecdsa)),
+        _ => None, // no release of its own, so never looked up on GitHub
     }
 }
 
@@ -130,7 +131,7 @@ fn get(url: &str, max: u64) -> Result<Vec<u8>, String> {
 }
 
 fn latest(d: &Def, repo: &str) -> Result<Offer, String> {
-    let (tag, scheme) = scheme(d.id);
+    let (tag, scheme) = scheme(d.id).ok_or("This app has no update release.")?;
     let url = format!("https://github.com/{repo}/releases/download/{tag}/latest.json");
     let body = get(&url, MAX_MANIFEST).map_err(|_| "Couldn't reach GitHub. Check your internet connection.".to_string())?;
     parse_manifest(&String::from_utf8_lossy(&body), scheme, repo, tag)
@@ -154,6 +155,9 @@ fn check_one(d: &'static Def, repo: Option<&str>, saved: &BTreeMap<String, Strin
     if d.portable {
         (out.installed_version, out.latest_version, out.update_available) = portable_update(d, saved, resources);
         return out; // the new version is already inside the launcher: no GitHub, and nothing to report as a failure
+    }
+    if scheme(d.id).is_none() {
+        return out;
     }
     let Some(repo) = repo else {
         out.message = Some("This copy of the launcher has no update source built in.".into());
@@ -205,9 +209,10 @@ pub async fn update_other_app(app: AppHandle, state: State<'_, AppState>, id: St
     if running_exes().iter().any(|n| n.eq_ignore_ascii_case(d.exe)) {
         return Err(AppError::AlreadyRunning(format!("{name} is open. Close it, then press Update again.")));
     }
+    let (_, scheme) = scheme(d.id).ok_or_else(|| AppError::Invalid(format!("The launcher doesn't update {name}.")))?;
     let guard = InstallGuard::acquire().ok_or_else(|| AppError::AlreadyRunning("Another WIISB app is being installed right now. Wait for it to finish.".into()))?;
     let installed = installed_version(d);
-    let (_, scheme) = scheme(d.id);
+    let setup_args = d.setup_args;
     let result = tauri::async_runtime::spawn_blocking(move || -> AppResult<()> {
         let _guard = guard;
         let offer = latest(d, &repo).map_err(AppError::NotFound)?;
@@ -223,7 +228,7 @@ pub async fn update_other_app(app: AppHandle, state: State<'_, AppState>, id: St
         let path = temp_installer(&file_name);
         std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(".")))?;
         std::fs::File::create(&path)?.write_all(&bytes)?;
-        let outcome = run_installer(name, &path);
+        let outcome = run_installer(name, setup_args, &path);
         let _ = std::fs::remove_file(&path);
         outcome
     })
@@ -284,7 +289,7 @@ mod tests {
     fn real_releases_verify() {
         for (id, tag) in [("chat", "chat-latest"), ("browser", "browser-latest")] {
             let d = def(id).unwrap();
-            let (_, sch) = scheme(id);
+            let (_, sch) = scheme(id).unwrap();
             let offer = latest(d, "Mini-Electro/WIISB").unwrap();
             assert_eq!(offer.url.contains(tag), true);
             let mut bytes = get(&offer.url, MAX_INSTALLER).unwrap();

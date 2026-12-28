@@ -39,6 +39,9 @@ Rule: the version number must go **up** each time.
 WIISB Paint has no release of its own: it travels inside the launcher. Raise its version (`src\ui\AppInfo.h`, `CMakeLists.txt`), run
 `WIISB Paint\scripts\package.ps1`, then release the launcher. Launchers from 1.2.1 on offer **Update** when the copy inside them is newer.
 
+Electricity has no release either: the launcher's `scripts\stage-apps.ps1` builds it from `D:\Roblox\Electricity` (or
+`ELECTRICITY_DIR`) and packs it in. The launcher installs it but does not update it.
+
 ## Things to know
 
 - **Each app has an on/off switch and a button.** WIISB Launcher: Settings > General > *Automatic updates* and *Check for updates*. WIISB Chat: Settings > Connection > *Update WIISB Chat automatically* and *Check for updates*. WIISBROWSING: Settings > General > *Update automatically* and *Check for updates*. With the switch off nothing is looked up in the background; the button still checks on demand, and nothing ever restarts without you choosing "Restart to update".

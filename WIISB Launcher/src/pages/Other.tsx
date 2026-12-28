@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, Download, Folder, FolderSearch, Globe, MessageCircle, Paintbrush, Play, RefreshCw } from "lucide-react";
+import { Boxes, Download, Folder, FolderSearch, Globe, MessageCircle, Paintbrush, Play, RefreshCw, Zap } from "lucide-react";
 import { api } from "@/services/api";
 import { pickExecutable } from "@/services/dialogs";
 import { useApp } from "@/stores/appStore";
@@ -7,8 +7,8 @@ import { Badge, Button } from "@/components/ui";
 import { PageHeader } from "@/components/common";
 import type { OtherApp, OtherUpdate } from "@/types";
 
-const FALLBACK_ICON = { chat: MessageCircle, browser: Globe, paint: Paintbrush } as const;
-const EXE_NAME = { chat: "WIISB Chat.exe", browser: "WIISBROWSING.exe", paint: "WIISBPaint.exe" } as const;
+const FALLBACK_ICON = { chat: MessageCircle, browser: Globe, paint: Paintbrush, electricity: Zap } as const;
+const EXE_NAME = { chat: "WIISB Chat.exe", browser: "WIISBROWSING.exe", paint: "WIISBPaint.exe", electricity: "Electricity.exe" } as const;
 const SOURCE_TEXT = { installed: "Installed", project: "From the project folder", chosen: "Chosen by you" } as const;
 
 function AppCard({ app, update, onChanged }: { app: OtherApp; update?: OtherUpdate; onChanged: () => void }) {
@@ -120,6 +120,7 @@ function AppCard({ app, update, onChanged }: { app: OtherApp; update?: OtherUpda
             : app.canInstall
               ? `${app.name} isn't on this PC yet. Install it right here — the setup is built into the launcher.`
               : `${app.name} isn't on this PC yet, and this copy of the launcher doesn't include its setup. Use “Locate…” if it's saved somewhere else.`}
+          {app.id === "electricity" && app.canInstall && !installing && " Once installed, Roblox website links open in Electricity; you can turn that off in its settings."}
         </p>
       )}
 
@@ -226,7 +227,7 @@ export function OtherPage() {
         </div>
       )}
       <p className="mt-8 flex items-center gap-2 text-xs text-muted">
-        <Boxes size={14} /> Only WIISB Chat, WIISBROWSING and WIISB Paint can be installed or started from here, using the setups that ship with the launcher.
+        <Boxes size={14} /> Only WIISB Chat, WIISBROWSING, WIISB Paint and Electricity can be installed or started from here, using the setups that ship with the launcher.
       </p>
     </div>
   );

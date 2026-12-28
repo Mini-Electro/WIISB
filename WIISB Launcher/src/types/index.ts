@@ -228,9 +228,9 @@ export interface LaunchSettingsInput {
 
 export type Page = "home" | "library" | "recent" | "favourites" | "stats" | "other" | "settings" | "game";
 
-/** One of the other WIISB apps (WIISB Chat, WIISBROWSING, WIISB Paint). */
+/** One of the other WIISB apps (WIISB Chat, WIISBROWSING, WIISB Paint, Electricity). */
 export interface OtherApp {
-  id: "chat" | "browser" | "paint";
+  id: "chat" | "browser" | "paint" | "electricity";
   name: string;
   tagline: string;
   installed: boolean;
@@ -246,7 +246,7 @@ export interface OtherApp {
 
 /** What GitHub says about one of the other apps. */
 export interface OtherUpdate {
-  id: "chat" | "browser" | "paint";
+  id: "chat" | "browser" | "paint" | "electricity";
   installedVersion: string | null;
   latestVersion: string | null;
   updateAvailable: boolean;

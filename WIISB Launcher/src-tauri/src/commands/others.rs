@@ -1,4 +1,4 @@
-//! The other WIISB apps (WIISB Chat and WIISBROWSING). A fixed list with fixed program names: nothing else can be
+//! The other WIISB apps (WIISB Chat, WIISBROWSING, WIISB Paint and Electricity). A fixed list with fixed program names: nothing else can be
 //! started or installed through here, and a path you choose by hand is only accepted if it really is that program.
 //! Each app's own installer travels inside the launcher (`apps\` next to it), so installing never needs a download.
 use std::collections::BTreeMap;
@@ -26,13 +26,15 @@ pub(super) struct Def {
     /// A portable app has no setup program: `installer` is a .zip that "Install" unpacks into the per-user programs folder.
     /// Its version is in `version.txt` beside the program; updates come from the copy inside the launcher, not from GitHub.
     pub(super) portable: bool,
+    /// What makes the setup program install without showing its own windows (empty for a portable app).
+    pub(super) setup_args: &'static [&'static str],
     /// Where the project's own builds end up, relative to the folder that holds all the WIISB projects.
     project_builds: &'static [&'static [&'static str]],
     /// Where the project leaves its setup program (used when the launcher itself was not packaged with one).
     project_installers: &'static [&'static [&'static str]],
 }
 
-pub(super) const APPS: [Def; 3] = [
+pub(super) const APPS: [Def; 4] = [
     Def {
         id: "chat",
         name: "WIISB Chat",
@@ -42,6 +44,7 @@ pub(super) const APPS: [Def; 3] = [
         install_folder: "WIISB Chat",
         installer: "WIISB-Chat-setup.exe",
         portable: false,
+        setup_args: &["/S"],
         project_builds: &[
             &["WIISB Chat", "release", "WIISB Chat.exe"],
             &["WIISB Chat", "apps", "desktop", "src-tauri", "target", "release", "WIISB Chat.exe"],
@@ -57,6 +60,7 @@ pub(super) const APPS: [Def; 3] = [
         install_folder: "WIISBROWSING",
         installer: "WIISBROWSING-setup.exe",
         portable: false,
+        setup_args: &["/S"],
         project_builds: &[
             &["WIISBROWSING", "release", "WIISBROWSING", "WIISBROWSING.exe"],
             &["WIISBROWSING", "publish", "win-x64", "WIISBROWSING.exe"],
@@ -73,11 +77,26 @@ pub(super) const APPS: [Def; 3] = [
         install_folder: "WIISB Paint",
         installer: "WIISBPaint-portable.zip",
         portable: true,
+        setup_args: &[],
         project_builds: &[
             &["WIISB Paint", "dist", "WIISBPaint-portable", "WIISBPaint.exe"],
             &["WIISB Paint", "build", "Release", "bin", "WIISBPaint.exe"],
         ],
         project_installers: &[&["WIISB Paint", "dist", "WIISBPaint-portable.zip"]],
+    },
+    // Electricity installs itself: the setup is the program. Its source lives outside the WIISB workspace.
+    Def {
+        id: "electricity",
+        name: "Electricity",
+        tagline: "A red and blue Roblox launcher with mods, Fast Flags and Discord status.",
+        exe: "Electricity.exe",
+        uninstall_key: "Electricity",
+        install_folder: "Electricity",
+        installer: "Electricity-setup.exe",
+        portable: false,
+        setup_args: &["-install", "-quiet"],
+        project_builds: &[],
+        project_installers: &[],
     },
 ];
 
@@ -271,18 +290,19 @@ pub(super) fn unpack_portable(name: &str, exe: &str, zip: &Path, target: &Path) 
     Ok(())
 }
 
-fn installer_failure(name: &str, code: Option<i32>) -> String {
+/// Exit code 1 means "cancelled" only for the setups made by the Tauri/NSIS installer (the ones run with `/S`).
+fn installer_failure(name: &str, args: &[&str], code: Option<i32>) -> String {
     match code {
-        Some(1) => format!("The {name} setup was cancelled."),
+        Some(1) if args == ["/S"] => format!("The {name} setup was cancelled."),
         Some(c) => format!("The {name} setup stopped (code {c}). If {name} is open, close it and try again."),
         None => format!("The {name} setup was interrupted."),
     }
 }
 
 /// Runs the app's own setup program silently (it is per-user, so no administrator prompt) and waits for it to finish.
-pub(super) fn run_installer(name: &str, installer: &Path) -> AppResult<()> {
+pub(super) fn run_installer(name: &str, args: &[&str], installer: &Path) -> AppResult<()> {
     let mut command = std::process::Command::new(installer);
-    command.arg("/S");
+    command.args(args);
     if let Some(parent) = installer.parent() {
         command.current_dir(parent);
     }
@@ -295,7 +315,7 @@ pub(super) fn run_installer(name: &str, installer: &Path) -> AppResult<()> {
     if status.success() {
         Ok(())
     } else {
-        Err(AppError::LaunchFailed(installer_failure(name, status.code())))
+        Err(AppError::LaunchFailed(installer_failure(name, args, status.code())))
     }
 }
 
@@ -377,6 +397,7 @@ pub async fn install_other_app(app: AppHandle, state: State<'_, AppState>, id: S
     let guard = InstallGuard::acquire().ok_or_else(|| AppError::AlreadyRunning("Another WIISB app is being installed right now. Wait for it to finish.".into()))?;
     let name = d.name;
     let exe = d.exe;
+    let setup_args = d.setup_args;
     let target = if d.portable { Some(portable_target(d)?) } else { None };
     if d.portable && running_exes().iter().any(|n| n.eq_ignore_ascii_case(exe)) {
         return Err(AppError::AlreadyRunning(format!("{name} is open. Close it, then try again.")));
@@ -385,7 +406,7 @@ pub async fn install_other_app(app: AppHandle, state: State<'_, AppState>, id: S
         let _guard = guard;
         match target {
             Some(t) => unpack_portable(name, exe, &installer, &t),
-            None => run_installer(name, &installer),
+            None => run_installer(name, setup_args, &installer),
         }
     })
     .await
@@ -487,7 +508,7 @@ mod tests {
 
     #[test]
     fn the_list_is_fixed_and_unknown_ids_are_refused() {
-        assert_eq!(APPS.iter().map(|d| d.id).collect::<Vec<_>>(), ["chat", "browser", "paint"]);
+        assert_eq!(APPS.iter().map(|d| d.id).collect::<Vec<_>>(), ["chat", "browser", "paint", "electricity"]);
         assert!(def("chat").is_ok() && def("browser").is_ok() && def("paint").is_ok());
         assert!(def("cmd").is_err() && def("../x").is_err());
     }
@@ -518,9 +539,11 @@ mod tests {
 
     #[test]
     fn installer_failures_read_calmly() {
-        assert_eq!(installer_failure("WIISB Chat", Some(1)), "The WIISB Chat setup was cancelled.");
-        assert!(installer_failure("WIISBROWSING", Some(2)).contains("close it and try again"));
-        assert!(installer_failure("WIISBROWSING", None).contains("interrupted"));
+        assert_eq!(installer_failure("WIISB Chat", &["/S"], Some(1)), "The WIISB Chat setup was cancelled.");
+        assert!(installer_failure("WIISBROWSING", &["/S"], Some(2)).contains("close it and try again"));
+        assert!(installer_failure("WIISBROWSING", &["/S"], None).contains("interrupted"));
+        // Electricity exits with 1 when it fails, which is not a cancellation.
+        assert!(installer_failure("Electricity", &["-install", "-quiet"], Some(1)).contains("close it and try again"));
     }
 
     #[test]
@@ -533,7 +556,7 @@ mod tests {
 
     #[test]
     fn a_missing_setup_program_is_reported_not_run() {
-        let err = run_installer("WIISB Chat", Path::new(r"C:\definitely\not\here\setup.exe")).unwrap_err();
+        let err = run_installer("WIISB Chat", &["/S"], Path::new(r"C:\definitely\not\here\setup.exe")).unwrap_err();
         assert!(err.to_string().contains("could not start"));
     }
 
@@ -607,6 +630,16 @@ mod tests {
         }
         std::fs::write(&beside, "<script>").unwrap();
         assert_eq!(check(Some(&program)).1, None);
+    }
+
+    #[test]
+    fn electricity_installs_itself_silently_and_never_asks_github() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = def("electricity").unwrap();
+        assert_eq!(d.setup_args, ["-install", "-quiet"]);
+        assert_eq!(installer_candidates(d, Some(dir.path()))[0], dir.path().join("apps").join("Electricity-setup.exe"));
+        let out = super::super::other_updates::check_for_test("electricity");
+        assert!(out.0.is_none() && !out.1, "no message, no update offered");
     }
 
     #[test]
